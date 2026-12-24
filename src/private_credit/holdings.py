@@ -1,0 +1,96 @@
+"""Load loan and investment holdings from an SEC BDC data set ZIP."""
+
+import csv
+import io
+import sys
+import zipfile
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+IDENTIFIER = "Investment, Identifier Axis"
+ISSUER = "Investment, Issuer Name Axis"
+FAIR_VALUE = "Investment Owned, Fair Value"
+COST = "Investment Owned, Cost"
+PRINCIPAL = "Investment Owned, Balance, Principal Amount"
+SPREAD = "Investment, Basis Spread, Variable Rate"
+RATE = "Investment Interest Rate"
+PIK_RATE = "Investment, Interest Rate, Paid in Kind"
+MATURITY = "Investment Maturity Date"
+
+REQUIRED = ("adsh", "cik", "name", "ddate", "period", "filed", "form", "inlineurl",
+            IDENTIFIER, FAIR_VALUE)
+
+
+@dataclass(frozen=True)
+class Holding:
+    cik: str
+    filer: str
+    accession: str
+    form: str
+    period: date
+    filed: date
+    label: str  # free text: borrower name, usually mixed with loan terms
+    fair_value: float
+    cost: float | None
+    principal: float | None
+    spread: float | None
+    rate: float | None
+    pik_rate: float | None
+    maturity: str | None  # left as filed
+    filing_url: str
+
+
+def _number(text: str | None) -> float | None:
+    try:
+        return float(text) if text else None
+    except ValueError:
+        return None
+
+
+def _parse(row: dict[str, str]) -> Holding | None:
+    """Return a holding, or None for totals and prior-period comparatives."""
+    label = row.get(IDENTIFIER) or row.get(ISSUER)
+    fair_value = _number(row.get(FAIR_VALUE))
+    if not label or fair_value is None or row["ddate"] != row["period"]:
+        return None
+    return Holding(
+        cik=row["cik"],
+        filer=row["name"],
+        accession=row["adsh"],
+        form=row["form"],
+        period=date.fromisoformat(row["period"]),
+        filed=date.fromisoformat(row["filed"]),
+        label=label,
+        fair_value=fair_value,
+        cost=_number(row.get(COST)),
+        principal=_number(row.get(PRINCIPAL)),
+        spread=_number(row.get(SPREAD)),
+        rate=_number(row.get(RATE)),
+        pik_rate=_number(row.get(PIK_RATE)),
+        maturity=row.get(MATURITY) or None,
+        filing_url=row["inlineurl"],
+    )
+
+
+def load_holdings(zip_path: str | Path) -> list[Holding]:
+    """Read current-period holdings from the soi.tsv inside a data set ZIP."""
+    csv.field_size_limit(10**9)
+    with zipfile.ZipFile(zip_path) as archive, archive.open("soi.tsv") as raw:
+        text = io.TextIOWrapper(raw, encoding="utf-8", errors="replace", newline="")
+        reader = csv.DictReader(text, delimiter="\t", quoting=csv.QUOTE_NONE)
+        missing = [c for c in REQUIRED if c not in (reader.fieldnames or [])]
+        if missing:
+            raise ValueError(f"soi.tsv is missing columns: {', '.join(missing)}")
+        return [h for row in reader if (h := _parse(row))]
+
+
+def main() -> None:
+    for path in sys.argv[1:]:
+        holdings = load_holdings(path)
+        filers = len({h.cik for h in holdings})
+        print(f"{path}: {len(holdings):,} holdings from {filers} filers")
+
+
+if __name__ == "__main__":
+    main()
