@@ -22,6 +22,17 @@ CASES = {
     "World Insurance Associates, LLC (Revolver) [Member]": "World Insurance Associates, LLC",
     "Aerospace & Defense MRO Holdings MRO Holdings, Inc. Investment Type First Lien":
         "MRO Holdings, Inc.",
+    "Secured Debt Healthcare Providers and Services SpecialtyCare, Inc. Asset Type":
+        "SpecialtyCare, Inc.",
+    "Warrants & Other Contractual RightsApplication Software CarNow, Inc. Investment Type":
+        "CarNow, Inc.",
+    "Portfolio Company Warrant Investments- United States Consumer Products & Services "
+    "Ogee, Inc. One Type of Investment Warrant": "Ogee, Inc.",
+    "APCF LLC ComEqtyPreShares Diversified Consumer Services Super-Sod Investment Type": "Super-Sod",
+    "Next Flight Ventures Interactive Media & Services Interest Rate 13.90%":
+        "Next Flight Ventures",
+    "Debt Investments Insurance Services Amerilife Holdings, LLC Investment First Lien":
+        "Amerilife Holdings, LLC",
 }
 
 

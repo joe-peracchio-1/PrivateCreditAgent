@@ -32,7 +32,8 @@ def main() -> None:
     if target.exists():
         sys.exit(f"{target} already exists; not overwriting hand-checked work")
     target.parent.mkdir(parents=True, exist_ok=True)
-    build_sample(load_holdings(source)).write_csv(target, include_bom=True)
+    seed = int(sys.argv[3]) if len(sys.argv) > 3 else SEED
+    build_sample(load_holdings(source), seed=seed).write_csv(target, include_bom=True)
     print(f"wrote {target}")
 
 

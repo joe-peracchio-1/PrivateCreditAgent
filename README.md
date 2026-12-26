@@ -26,6 +26,7 @@ app, which saves each answer to the `correct` column. Then score it:
 
 ```bash
 uv run marimo run apps/label_borrowers.py
+# another sample: add  -- --file evaluation/borrower_sample_2.csv
 PYTHONPATH=src uv run python -m private_credit.score evaluation/borrower_sample.csv
 ```
 
@@ -34,7 +35,8 @@ changed to fix its mistakes, measure again on a fresh sample.
 
 ## Known limits
 
-- Borrower extraction has not been measured yet, and false merges between
-  companies are not checked.
+- The first sample scored 93 of 100 before the rules were changed to fix its
+  mistakes. `borrower_sample_2.csv` measures the changed rules.
+- False merges between companies are not checked.
 - One borrower can appear several times in a filing (different loans).
 - Non-accrual status is not tagged in the data set.

@@ -33,7 +33,8 @@ automobiles & components|automobile manufacturers|electronic equipment, instrume
 paper & plastic packaging products & materials|transportation: cargo|transportation: consumer|
 construction & building|technology - aerospace|diversified support services|environmental services|
 health care facilities|health care supplies|industrial machinery|application software|
-internet services & infrastructure|asset management & custody banks|automobiles|business services|wholesale|telecommunications|
+internet services & infrastructure|asset management & custody banks|healthcare providers & services|insurance services|
+consumer products & services|automobiles|business services|wholesale|telecommunications|
 trading companies and distributors|household & personal products|
 real estate and rental and leasing|office services & supplies|construction and engineering|leisure products|specialty retail|broadline retail
 """
@@ -50,7 +51,8 @@ non-affiliated|affiliated|investments|investment|
 control investments|nc/na investments|nc/a investments|non-control/non-affiliate|non-controlled|
 non-controlled/ non-affiliate|non-controlled / non-affiliated|ptfl inv ncna|ptfl inv audax credit bdc, inc.|
 inv in ncna prtfl comp flsd|portco. ncna inv.|ncna inv|ncna|bnk lns:|inv|non affiliate|affiliate|non-controlled/non affiliate|investment in|senior secured loan|
-first lien senior secured|affiliate investments|ncna ptfl cmp invs|in ncna prtfl comp pe|non-affiliate investments|debt and equity investments|
+first lien senior secured|affiliate investments|warrants & other contractual rights|warrant investments|comeqtypreshares|
+ncna ptfl cmp invs|in ncna prtfl comp pe|non-affiliate investments|debt and equity investments|
 of shareholder's equity|of net assets|investments made in the|investments made in|canada|italy|ireland|
 united kingdom|netherlands|australia
 """
@@ -61,10 +63,15 @@ def _phrases(block: str) -> list[str]:
     return sorted(parts, key=len, reverse=True)
 
 
+def _alternatives(phrases: list[str]) -> str:
+    # Filers use "&" and "and" interchangeably.
+    return "|".join(re.escape(p).replace(r"\ \&\ ", r"\ (?:\&|and)\ ") for p in phrases)
+
+
 # Categories are stripped only as an unbroken run at the start, so words inside names survive.
 _HEAD = re.compile(
     r"[\s,.:/\-\u2013\u2014]*(?:\d+(?:\.\d+)?%|(?:"
-    + "|".join(map(re.escape, _phrases(_INDUSTRIES) + _phrases(_CATEGORIES)))
+    + _alternatives(_phrases(_INDUSTRIES) + _phrases(_CATEGORIES))
     + r")(?!\w))",
     re.IGNORECASE,
 )
@@ -81,6 +88,12 @@ _TAIL = re.compile(
 _SUFFIX = re.compile(
     r"\b(?:l\.?l\.?c|inc|incorporated|corp|corporation|l\.?p|ltd|limited|b\.?v|gmbh|plc|"
     r"s\.a\.r\.l|company|co)\b\.?",
+    re.IGNORECASE,
+)
+# An industry left after a name with no suffix. Only multi-word ones containing "&"
+# are removed, so that names such as "Ivanti Software" survive.
+_TRAILING = re.compile(
+    r"(?<=\w)\s+(?:" + _alternatives([p for p in _phrases(_INDUSTRIES) if " & " in p]) + r")$",
     re.IGNORECASE,
 )
 _KEY_DROP = {"llc", "inc", "incorporated", "corp", "corporation", "lp", "ltd", "limited",
@@ -108,6 +121,7 @@ def _clean(text: str) -> str:
         text = text[: suffixes[-1].end()]
     else:
         text = re.sub(r"(?:\s+(?:\d+|one|two|three))+\s*$", "", text, flags=re.IGNORECASE)
+        text = _TRAILING.sub("", text)
     # Some filers write a short name and then the full one: "Acme Acme Holdings".
     text = re.sub(r"^(\w[\w&.,' -]{3,}?),? (?=\1(?!\w))", "", text.strip(" ,;:-|"))
     return text
@@ -116,6 +130,7 @@ def _clean(text: str) -> str:
 def extract_borrower(label: str) -> str | None:
     """Return the borrower's name as written, or None if no name is found."""
     label = html.unescape(label).replace("[Member]", "")
+    label = re.sub(r"(Contractual Rights)(?=[A-Z])", r"\1 ", label)  # filer omits a space
     segments = [c for part in label.split("|") if (c := _clean(part))
 ]
     if not segments:
