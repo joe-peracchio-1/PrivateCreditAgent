@@ -56,5 +56,14 @@ class LoadHoldingsTest(unittest.TestCase):
             load(BASE, columns=columns)
 
 
+
+class SkipRowsTest(unittest.TestCase):
+    def test_skips_joint_venture_and_breakdown_rows(self):
+        columns = (*BASE, h.SUBSIDIARY, h.BREAKDOWNS[0])
+        rows = [BASE | {h.SUBSIDIARY: "Example JV [Member]"},
+                BASE | {h.IDENTIFIER: "First Lien [Member]", h.BREAKDOWNS[0]: "Chemicals"}]
+        self.assertEqual(load(*rows, columns=columns), [])
+
+
 if __name__ == "__main__":
     unittest.main()

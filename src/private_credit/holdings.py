@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from private_credit.totals import clean
+
 IDENTIFIER = "Investment, Identifier Axis"
 ISSUER = "Investment, Issuer Name Axis"
 FAIR_VALUE = "Investment Owned, Fair Value"
@@ -17,6 +19,8 @@ SPREAD = "Investment, Basis Spread, Variable Rate"
 RATE = "Investment Interest Rate"
 PIK_RATE = "Investment, Interest Rate, Paid in Kind"
 MATURITY = "Investment Maturity Date"
+SUBSIDIARY = "Investment Company, Nonconsolidated Subsidiary Axis"
+BREAKDOWNS = ("Industry Sector Axis", "Investment Type Axis")
 
 REQUIRED = ("adsh", "cik", "name", "ddate", "period", "filed", "form", "inlineurl",
             IDENTIFIER, FAIR_VALUE)
@@ -49,11 +53,15 @@ def _number(text: str | None) -> float | None:
 
 
 def _parse(row: dict[str, str]) -> Holding | None:
-    """Return a holding, or None for totals and prior-period comparatives."""
+    """Return a holding, or None for rows that are not the fund's own current position."""
     label = row.get(IDENTIFIER) or row.get(ISSUER)
     fair_value = _number(row.get(FAIR_VALUE))
     if not label or fair_value is None or row["ddate"] != row["period"]:
         return None
+    if row.get(SUBSIDIARY):  # held by a joint venture, not by the fund itself
+        return None
+    if "[Member]" in label and any(row.get(axis) for axis in BREAKDOWNS):
+        return None  # a slice of the portfolio by industry or type
     return Holding(
         cik=row["cik"],
         filer=row["name"],
@@ -82,7 +90,7 @@ def load_holdings(zip_path: str | Path) -> list[Holding]:
         missing = [c for c in REQUIRED if c not in (reader.fieldnames or [])]
         if missing:
             raise ValueError(f"soi.tsv is missing columns: {', '.join(missing)}")
-        return [h for row in reader if (h := _parse(row))]
+        return clean([h for row in reader if (h := _parse(row))])
 
 
 def main() -> None:

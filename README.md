@@ -36,7 +36,21 @@ PYTHONPATH=src uv run python -m private_credit.score evaluation/borrower_sample.
 The sample was drawn with `private_credit.sample`. Once the rules have been
 changed to fix its mistakes, measure again on a fresh sample.
 
+## Totals and repeats
+
+Filings tag totals the same way they tag loans. The loader removes joint venture
+holdings, industry slices, headings, repeated positions and totals. To compare
+what is left with each filing's own reported portfolio value:
+
+```bash
+PYTHONPATH=src uv run python -m private_credit.reconcile data/raw/2026_11_bdc.zip
+```
+
+About 55% of filings match within 1% (August: 91 of 164, November: 89 of 161).
+
 ## Known limits
+
+- Do not trust a filing's sum unless `reconcile` shows that it matches.
 
 - The first sample scored 89 of 100 before the rules were changed to fix its
   mistakes. `borrower_sample_2.csv` measures the changed rules.
