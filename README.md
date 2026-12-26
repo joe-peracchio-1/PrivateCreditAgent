@@ -38,7 +38,7 @@ changed to fix its mistakes, measure again on a fresh sample.
 
 ## Known limits
 
-- The first sample scored 93 of 100 before the rules were changed to fix its
+- The first sample scored 89 of 100 before the rules were changed to fix its
   mistakes. `borrower_sample_2.csv` measures the changed rules.
 - `borrower_sample_3.csv` measures the rules with learned categories added.
 - False merges between companies are not checked.
