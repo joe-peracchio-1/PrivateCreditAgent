@@ -17,7 +17,7 @@ def _():
 
     from private_credit.labeling import next_blank, read_sample, save_sample, set_answer
 
-    path = Path(mo.cli_args().get("file") or root / "evaluation" / "borrower_sample.csv")
+    path = Path(mo.cli_args().get("file") or root / "evaluation" / "borrower_sample_3.csv")
     return escape, mo, next_blank, path, read_sample, save_sample, set_answer
 
 

@@ -29,7 +29,7 @@ app, which saves each answer to the `correct` column. Then score it:
 
 ```bash
 uv run marimo run apps/label_borrowers.py
-# another sample: add  -- --file evaluation/borrower_sample_2.csv
+# opens sample 3; another one: add  -- --file evaluation/borrower_sample_2.csv
 PYTHONPATH=src uv run python -m private_credit.score evaluation/borrower_sample.csv
 ```
 
