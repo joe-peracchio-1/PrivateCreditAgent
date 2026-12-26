@@ -1,0 +1,43 @@
+import unittest
+
+from private_credit.borrowers import borrower_key, extract_borrower
+
+CASES = {
+    "TickPick Intermediate Holdings, LLC | First-lien loan":
+        "TickPick Intermediate Holdings, LLC",
+    "London Buyer, LLC | Advertising | First Lien Revolver": "London Buyer, LLC",
+    "First Lien Debt | Healthcare, Education and Childcare | Next Holdco, LLC 1":
+        "Next Holdco, LLC",
+    "Investments - non-controlled/non-affiliated Secured Debt Insurance THG Acquisition, LLC "
+    "Asset Type First Lien Term Loan Interest Rate 8.67%": "THG Acquisition, LLC",
+    "NCNA Debt Inv. | FLSS | Advertising | Vortex Companies, LLC Amendment No.2 "
+    "Incremental Term Loan | RR & S/F": "Vortex Companies, LLC",
+    "Debt Investments United States 1st Lien/Senior Secured Debt Recorded Books Inc. "
+    "(dba RBMedia) Industry Media Interest Rate 9.07%": "Recorded Books Inc.",
+    "Safe-Way Garage Doors LLC - Delayed Draw Term Loan": "Safe-Way Garage Doors LLC",
+    "Said Intermediate, LLC [Member]": "Said Intermediate, LLC",
+    "Xylem Kendall | Commercial & Professional Services 1": "Xylem Kendall",
+    "Investments-non-controlled/non-affiliated Debt Investments Financial Services "
+    "BCTO Bluebill Buyer, Inc. Investment First Lien Debt": "BCTO Bluebill Buyer, Inc.",
+    "World Insurance Associates, LLC (Revolver) [Member]": "World Insurance Associates, LLC",
+    "Aerospace & Defense MRO Holdings MRO Holdings, Inc. Investment Type First Lien":
+        "MRO Holdings, Inc.",
+}
+
+
+class ExtractBorrowerTest(unittest.TestCase):
+    def test_reads_common_label_styles(self):
+        for label, name in CASES.items():
+            with self.subTest(label=label):
+                self.assertEqual(extract_borrower(label), name)
+
+    def test_returns_none_for_an_industry_total(self):
+        self.assertIsNone(extract_borrower("Textiles, Apparel and Luxury Goods [Member]"))
+
+    def test_key_ignores_suffix_and_punctuation(self):
+        self.assertEqual(borrower_key("Apex Service Partners, L.L.C."),
+                         borrower_key("Apex Service Partners LLC"))
+
+
+if __name__ == "__main__":
+    unittest.main()

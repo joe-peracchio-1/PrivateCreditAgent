@@ -11,15 +11,30 @@ page into `data/raw/`. The data is not committed.
 
 ## Run
 
-No third-party packages are needed (Python 3.13+).
+Uses Python 3.13+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests
-PYTHONPATH=src python3 -m private_credit.holdings data/raw/2026_11_bdc.zip
+PYTHONPATH=src uv run python -m unittest discover -s tests
+PYTHONPATH=src uv run python -m private_credit.holdings data/raw/2026_11_bdc.zip
 ```
+
+## Borrower names
+
+`borrowers.py` pulls a name out of each free-text label using rules. To measure
+it, fill in the `correct` column of `evaluation/borrower_sample.csv` (100 random
+holdings): `y` if `extracted` is right, `none` if the row names no borrower,
+otherwise the right name. Then:
+
+```bash
+PYTHONPATH=src uv run python -m private_credit.score evaluation/borrower_sample.csv
+```
+
+The sample was drawn with `private_credit.sample`. Once the rules have been
+changed to fix its mistakes, measure again on a fresh sample.
 
 ## Known limits
 
-- Borrower names are embedded in free-text labels and are not yet extracted.
+- Borrower extraction has not been measured yet, and false merges between
+  companies are not checked.
 - One borrower can appear several times in a filing (different loans).
 - Non-accrual status is not tagged in the data set.
