@@ -21,11 +21,11 @@ PYTHONPATH=src uv run python -m private_credit.holdings data/raw/2026_11_bdc.zip
 ## Borrower names
 
 `borrowers.py` pulls a name out of each free-text label using rules. To measure
-it, fill in the `correct` column of `evaluation/borrower_sample.csv` (100 random
-holdings): `y` if `extracted` is right, `none` if the row names no borrower,
-otherwise the right name. Then:
+it, check `evaluation/borrower_sample.csv` (100 random holdings) in the labeling
+app, which saves each answer to the `correct` column. Then score it:
 
 ```bash
+uv run marimo run apps/label_borrowers.py
 PYTHONPATH=src uv run python -m private_credit.score evaluation/borrower_sample.csv
 ```
 
