@@ -1,0 +1,112 @@
+"""Answer questions about BDC holdings with Claude and the Portfolio lookups.
+
+    PYTHONPATH=src uv run python -m private_credit.agent data/raw/2026_11_bdc.zip
+"""
+
+import json
+import sys
+
+from private_credit.portfolio import Portfolio
+
+MODEL = "claude-opus-5-6"
+
+SYSTEM = """\
+You help someone research private credit holdings reported by business development \
+companies (BDCs). Your tools read one monthly SEC data set, so you see each fund's \
+position at a single quarter end, with no history.
+
+Answer only from tool results, and give the filing link for the figures you quote. \
+Each result carries a filing_check. When it is not "reconciles", say so beside the \
+number: the positions loaded from that filing do not add up to what the fund reports \
+("unverified" means it reports no total to compare). For such a fund, use \
+reported_total and not the sum of positions.
+
+Borrower names are extracted from free text by rules that are right about 9 times in \
+10, and two companies with similar names may be merged or one company split. Check \
+label_as_filed before treating positions as the same loan. A mark is fair value per \
+100 of principal. Loans by different lenders are comparable only if rate, spread, \
+maturity and period agree. Non-accrual status is not in this data. Do not give \
+investment advice."""
+
+
+def build_tools(portfolio: Portfolio) -> list:
+    from anthropic import beta_tool
+
+    @beta_tool
+    def find_company(query: str) -> str:
+        """Search borrower companies by name. Call this first to get a company_key.
+
+        Args:
+            query: Part of the company name, e.g. "hilb".
+        """
+        return json.dumps(portfolio.find_company(query))
+
+    @beta_tool
+    def company_holdings(company_key: str) -> str:
+        """List every lender's positions in one company.
+
+        Args:
+            company_key: A company_key returned by find_company.
+        """
+        return json.dumps(portfolio.company_holdings(company_key))
+
+    @beta_tool
+    def find_fund(query: str) -> str:
+        """Search lending funds (BDCs) by name. Call this first to get a cik.
+
+        Args:
+            query: Part of the fund name, e.g. "apollo".
+        """
+        return json.dumps(portfolio.find_fund(query))
+
+    @beta_tool
+    def fund_summary(cik: str) -> str:
+        """Show one fund's reported total, reconciliation check and largest positions.
+
+        Args:
+            cik: A cik returned by find_fund.
+        """
+        return json.dumps(portfolio.fund_summary(cik))
+
+    return [find_company, company_holdings, find_fund, fund_summary]
+
+
+def ask(client, tools: list, messages: list) -> str:
+    """Run one question to completion and record the exchange in messages."""
+    runner = client.beta.messages.tool_runner(
+        model=MODEL, max_tokens=16000, system=SYSTEM, tools=tools, messages=list(messages),
+        output_config={"effort": "medium"}, max_iterations=12,
+        betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+    )
+    message = None
+    for message in runner:
+        for block in message.content:
+            if block.type == "tool_use":
+                print(f"  [{block.name} {json.dumps(block.input)}]")
+    if message is None or message.stop_reason != "end_turn":
+        messages.pop()  # keep the history valid for the next question
+        return f"No answer (stopped: {message and message.stop_reason})."
+    text = "\n".join(b.text for b in message.content if b.type == "text")
+    # Only the final text is kept, so earlier lookups are repeated if needed.
+    messages.append({"role": "assistant", "content": text})
+    return text
+
+
+def main() -> None:
+    import anthropic
+
+    print("Loading holdings...")
+    tools = build_tools(Portfolio.load(sys.argv[1]))
+    client = anthropic.Anthropic()
+    messages = []
+    while question := input("\nQuestion (blank to quit): ").strip():
+        messages.append({"role": "user", "content": question})
+        try:
+            print("\n" + ask(client, tools, messages))
+        except anthropic.APIError as error:
+            messages.pop()
+            print(f"API error: {error}")
+
+
+if __name__ == "__main__":
+    main()

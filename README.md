@@ -1,7 +1,7 @@
 # Private Credit Agent
 
 A research agent for private credit holdings reported by business development
-companies (BDCs). Today the repo only loads the data.
+companies (BDCs).
 
 ## Data
 
@@ -48,8 +48,24 @@ PYTHONPATH=src uv run python -m private_credit.reconcile data/raw/2026_11_bdc.zi
 
 About 55% of filings match within 1% (August: 91 of 164, November: 89 of 161).
 
+## Agent
+
+`agent.py` answers questions with Claude, using the lookups in `portfolio.py`.
+Each result says whether its filing reconciles. It needs the `anthropic` package
+and credentials (`ant auth login   # or set ANTHROPIC_API_KEY`, ant CLI:
+https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart).
+
+```bash
+uv add anthropic
+PYTHONPATH=src uv run python -m private_credit.agent data/raw/2026_11_bdc.zip
+```
+
+It has not been run against the API yet, and its answers are not evaluated.
+
 ## Known limits
 
+- One company can be split under two names (for example "Hilb Group" and
+  "Hilb Group THG Acquisition").
 - Do not trust a filing's sum unless `reconcile` shows that it matches.
 
 - The first sample scored 89 of 100 before the rules were changed to fix its

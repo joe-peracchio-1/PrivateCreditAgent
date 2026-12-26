@@ -5,6 +5,7 @@ import io
 import sys
 import zipfile
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 
 from private_credit.holdings import load_holdings
 
@@ -40,10 +41,27 @@ def band(ratio: float) -> str:
 
 
 def ratios(holdings, totals: dict[str, float]) -> dict[str, float]:
+    return {f: c.loaded / c.reported for f, c in checks(holdings, totals).items() if c.reported}
+
+
+@dataclass(frozen=True)
+class Check:
+    loaded: float
+    reported: float | None  # None when the filing reports no portfolio total
+
+    @property
+    def status(self) -> str:
+        if not self.reported:
+            return "unverified"
+        return "reconciles" if band(self.loaded / self.reported) == "within 1%" else "does not reconcile"
+
+
+def checks(holdings, totals: dict[str, float]) -> dict[str, Check]:
+    """One Check per filing that has holdings."""
     sums = defaultdict(float)
     for holding in holdings:
         sums[holding.accession] += holding.fair_value
-    return {f: value / totals[f] for f, value in sums.items() if totals.get(f)}
+    return {f: Check(value, totals.get(f)) for f, value in sums.items()}
 
 
 def main() -> None:
