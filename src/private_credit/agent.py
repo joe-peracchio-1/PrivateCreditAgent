@@ -1,6 +1,8 @@
 """Answer questions about BDC holdings with Claude and the Portfolio lookups.
 
-    PYTHONPATH=src uv run python -m private_credit.agent data/raw/2026_11_bdc.zip
+    PYTHONPATH=src uv run python -m private_credit.agent data/raw/2026_11_bdc.zip [model]
+
+Add --env-file .env after "uv run" if the API key is kept there.
 """
 
 import json
@@ -8,7 +10,10 @@ import sys
 
 from private_credit.portfolio import Portfolio
 
-MODEL = "claude-opus-5-6"
+MODEL = "claude-sonnet-5-6"
+# US dollars per million tokens: input, output, cache write, cache read.
+PRICES = {"claude-sonnet-5-6": (2.0, 10.0, 2.5, 0.1),
+          "claude-opus-5-6": (4.0, 20.0, 5.0, 0.2)}
 
 SYSTEM = """\
 You help someone research private credit holdings reported by business development \
@@ -71,15 +76,25 @@ def build_tools(portfolio: Portfolio) -> list:
     return [find_company, company_holdings, find_fund, fund_summary]
 
 
-def ask(client, tools: list, messages: list) -> str:
+def cost(usage, model: str) -> float:
+    """Dollar cost of one response at list price."""
+    prices = PRICES[model]
+    tokens = (usage.input_tokens, usage.output_tokens,
+              usage.cache_creation_input_tokens or 0, usage.cache_read_input_tokens or 0)
+    return sum(n * price for n, price in zip(tokens, prices)) / 1_000_000
+
+
+def ask(client, tools: list, messages: list, model: str = MODEL) -> str:
     """Run one question to completion and record the exchange in messages."""
     runner = client.beta.messages.tool_runner(
-        model=MODEL, max_tokens=16000, system=SYSTEM, tools=tools, messages=list(messages),
+        model=model, max_tokens=16000, system=SYSTEM, tools=tools, messages=list(messages),
         output_config={"effort": "medium"}, max_iterations=12,
+        cache_control={"type": "ephemeral"},
         betas=["server-side-fallback-2026-07-01"], fallbacks="default",
     )
-    message = None
+    message, spent = None, 0.0
     for message in runner:
+        spent += cost(message.usage, model)
         for block in message.content:
             if block.type == "tool_use":
                 print(f"  [{block.name} {json.dumps(block.input)}]")
@@ -89,6 +104,7 @@ def ask(client, tools: list, messages: list) -> str:
     text = "\n".join(b.text for b in message.content if b.type == "text")
     # Only the final text is kept, so earlier lookups are repeated if needed.
     messages.append({"role": "assistant", "content": text})
+    print(f"  [about ${spent:.3f}]")
     return text
 
 
@@ -98,11 +114,12 @@ def main() -> None:
     print("Loading holdings...")
     tools = build_tools(Portfolio.load(sys.argv[1]))
     client = anthropic.Anthropic()
+    model = sys.argv[2] if len(sys.argv) > 2 else MODEL
     messages = []
     while question := input("\nQuestion (blank to quit): ").strip():
         messages.append({"role": "user", "content": question})
         try:
-            print("\n" + ask(client, tools, messages))
+            print("\n" + ask(client, tools, messages, model))
         except anthropic.APIError as error:
             messages.pop()
             print(f"API error: {error}")

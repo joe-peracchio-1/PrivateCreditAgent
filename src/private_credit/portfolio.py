@@ -8,6 +8,7 @@ from private_credit.holdings import Holding, load_holdings
 from private_credit.reconcile import Check, checks, reported_totals
 
 MAX_ROWS = 40
+MAX_POSITIONS = 200  # enough for the most widely held companies
 
 
 def mark(holding: Holding) -> float | None:
@@ -49,13 +50,13 @@ class Portfolio:
     def company_holdings(self, company_key: str) -> dict:
         rows = sorted((h for _, h in self._companies.get(company_key, [])),
                       key=lambda h: (h.filer, -h.fair_value))
-        return {"positions": len(rows), "shown": min(len(rows), MAX_ROWS), "holdings": [
+        return {"positions": len(rows), "shown": min(len(rows), MAX_POSITIONS), "holdings": [
             {"lender": h.filer, "lender_cik": h.cik, "period": str(h.period),
              "label_as_filed": h.label, "fair_value": h.fair_value, "cost": h.cost,
              "principal": h.principal, "mark": mark(h), "spread": h.spread, "rate": h.rate,
              "pik_rate": h.pik_rate, "maturity": h.maturity,
              "filing_check": self.checks[h.accession].status, "filing_url": h.filing_url}
-            for h in rows[:MAX_ROWS]]}
+            for h in rows[:MAX_POSITIONS]]}
 
     def find_fund(self, query: str) -> dict:
         funds = {h.cik: h.filer for h in self.holdings if query.lower() in h.filer.lower()}
