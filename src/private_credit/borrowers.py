@@ -6,6 +6,12 @@ of text with categories and industry before the name and loan terms after it.
 
 import html
 import re
+from collections.abc import Iterable
+from functools import cache
+from pathlib import Path
+
+# Written by private_credit.categories from the data itself.
+CATEGORY_FILE = Path(__file__).with_name("learned_categories.txt")
 
 # Industry and category phrases that appear before a name.
 _INDUSTRIES = """
@@ -123,15 +129,41 @@ def _clean(text: str) -> str:
         text = re.sub(r"(?:\s+(?:\d+|one|two|three))+\s*$", "", text, flags=re.IGNORECASE)
         text = _TRAILING.sub("", text)
     # Some filers write a short name and then the full one: "Acme Acme Holdings".
-    text = re.sub(r"^(\w[\w&.,' -]{3,}?),? (?=\1(?!\w))", "", text.strip(" ,;:-|"))
+    text = re.sub(r"^(\w[\w&.,' -]{2,}?),? (?=\1(?!\w))", "", text.strip(" ,;:-|"))
     return text
 
 
-def extract_borrower(label: str) -> str | None:
+def has_suffix(name: str) -> bool:
+    return bool(_SUFFIX.search(name))
+
+
+@cache
+def _learned() -> tuple[str, ...]:
+    if not CATEGORY_FILE.exists():
+        return ()
+    return tuple(CATEGORY_FILE.read_text(encoding="utf-8").splitlines())
+
+
+def _strip_learned(name: str, categories: Iterable[str]) -> str:
+    ordered = sorted(categories, key=len, reverse=True)
+    while True:
+        for category in ordered:
+            rest = name[len(category):]
+            if (name.lower().lstrip('"').startswith(category + " ")
+                    and _SUFFIX.sub("", rest := name.lstrip('"')[len(category):]).strip(' ,.-"')):
+                name = rest.lstrip(' ,.:-"')
+                break
+        else:
+            return name
+
+
+def extract_borrower(label: str, categories: Iterable[str] | None = None) -> str | None:
     """Return the borrower's name as written, or None if no name is found."""
     label = html.unescape(label).replace("[Member]", "")
     label = re.sub(r"(Contractual Rights)(?=[A-Z])", r"\1 ", label)  # filer omits a space
-    segments = [c for part in label.split("|") if (c := _clean(part))
+    categories = _learned() if categories is None else tuple(categories)
+    segments = [c for part in re.split(r"\||\s[-\u2013\u2014]\s", label)
+                if (c := _strip_learned(_clean(part), categories))
 ]
     if not segments:
         return None

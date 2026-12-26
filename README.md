@@ -20,7 +20,10 @@ PYTHONPATH=src uv run python -m private_credit.holdings data/raw/2026_11_bdc.zip
 
 ## Borrower names
 
-`borrowers.py` pulls a name out of each free-text label using rules. To measure
+`borrowers.py` pulls a name out of each free-text label using rules. Category
+phrases found in the data are listed in `learned_categories.txt`; rebuild it with
+`PYTHONPATH=src uv run python -m private_credit.categories data/raw/*.zip`.
+To measure
 it, check `evaluation/borrower_sample.csv` (100 random holdings) in the labeling
 app, which saves each answer to the `correct` column. Then score it:
 
@@ -37,6 +40,7 @@ changed to fix its mistakes, measure again on a fresh sample.
 
 - The first sample scored 93 of 100 before the rules were changed to fix its
   mistakes. `borrower_sample_2.csv` measures the changed rules.
+- `borrower_sample_3.csv` measures the rules with learned categories added.
 - False merges between companies are not checked.
 - One borrower can appear several times in a filing (different loans).
 - Non-accrual status is not tagged in the data set.

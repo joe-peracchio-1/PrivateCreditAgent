@@ -45,6 +45,20 @@ class ExtractBorrowerTest(unittest.TestCase):
     def test_returns_none_for_an_industry_total(self):
         self.assertIsNone(extract_borrower("Textiles, Apparel and Luxury Goods [Member]"))
 
+    def test_strips_learned_categories(self):
+        self.assertEqual(
+            extract_borrower("Medical Devices Acme Labs, LLC", categories=["medical devices"]),
+            "Acme Labs, LLC")
+
+    def test_keeps_a_category_word_that_is_the_whole_name(self):
+        self.assertEqual(extract_borrower("Materials, Inc.", categories=["materials"]),
+                         "Materials, Inc.")
+
+    def test_prefers_the_named_part_of_a_dashed_label(self):
+        self.assertEqual(
+            extract_borrower("Debt Investments - Biotechnology - Alcami Corporation - Loan"),
+            "Alcami Corporation")
+
     def test_key_ignores_suffix_and_punctuation(self):
         self.assertEqual(borrower_key("Apex Service Partners, L.L.C."),
                          borrower_key("Apex Service Partners LLC"))
