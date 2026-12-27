@@ -1,9 +1,11 @@
 """Questions the agent can ask about one data set. No model calls here."""
 
 from collections import defaultdict
+from dataclasses import replace
 from functools import cached_property
 
 from private_credit.borrowers import borrower_key, extract_borrower
+from private_credit.footnotes import label_key, non_accrual_positions
 from private_credit.holdings import Holding, load_holdings
 from private_credit.reconcile import Check, checks, reported_totals
 
@@ -27,10 +29,13 @@ class Portfolio:
 
     @classmethod
     def load(cls, zip_path: str) -> "Portfolio":
-        return cls(load_holdings(zip_path), reported_totals(zip_path))
+        notes = non_accrual_positions(zip_path)
+        holdings = [replace(h, non_accrual=notes.get((h.accession, label_key(h.label))))
+                    for h in load_holdings(zip_path)]
+        return cls(holdings, reported_totals(zip_path))
 
     @cached_property
-    def _companies(self) -> dict[str, list[tuple[str, Holding]]]:
+    def companies(self) -> dict[str, list[tuple[str, Holding]]]:
         found = defaultdict(list)
         for holding in self.holdings:
             name = extract_borrower(holding.label)
@@ -40,7 +45,7 @@ class Portfolio:
 
     def find_company(self, query: str) -> dict:
         words = borrower_key(query).split()
-        hits = [(key, rows) for key, rows in self._companies.items()
+        hits = [(key, rows) for key, rows in self.companies.items()
                 if words and all(word in key for word in words)]
         hits.sort(key=lambda hit: (-len({h.cik for _, h in hit[1]}), hit[0]))
         return {"matches": len(hits), "companies": [
@@ -48,13 +53,14 @@ class Portfolio:
             for key, rows in hits[:MAX_ROWS]]}
 
     def company_holdings(self, company_key: str) -> dict:
-        rows = sorted((h for _, h in self._companies.get(company_key, [])),
+        rows = sorted((h for _, h in self.companies.get(company_key, [])),
                       key=lambda h: (h.filer, -h.fair_value))
         return {"positions": len(rows), "shown": min(len(rows), MAX_POSITIONS), "holdings": [
             {"lender": h.filer, "lender_cik": h.cik, "period": str(h.period),
              "label_as_filed": h.label, "fair_value": h.fair_value, "cost": h.cost,
              "principal": h.principal, "mark": mark(h), "spread": h.spread, "rate": h.rate,
              "pik_rate": h.pik_rate, "maturity": h.maturity,
+             "non_accrual_footnote": h.non_accrual,
              "filing_check": self.checks[h.accession].status, "filing_url": h.filing_url}
             for h in rows[:MAX_POSITIONS]]}
 

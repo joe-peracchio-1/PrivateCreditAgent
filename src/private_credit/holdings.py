@@ -43,6 +43,7 @@ class Holding:
     pik_rate: float | None
     maturity: str | None  # left as filed
     filing_url: str
+    non_accrual: str | None = None  # footnote saying so, if the filing has one
 
 
 def _number(text: str | None) -> float | None:

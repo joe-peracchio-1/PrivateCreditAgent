@@ -1,6 +1,9 @@
 """Answer questions about BDC holdings with Claude and the Portfolio lookups.
 
-    PYTHONPATH=src uv run python -m private_credit.agent data/raw/2026_11_bdc.zip [model]
+    PYTHONPATH=src uv run python -m private_credit.agent data/raw/2026_11_bdc.zip \
+        [data/raw/2026_08_bdc.zip] [model]
+
+With the prior quarter's ZIP, the agent can also review a fund for warning signs.
 
 Add --env-file .env after "uv run" if the API key is kept there.
 """
@@ -9,6 +12,7 @@ import json
 import sys
 
 from private_credit.portfolio import Portfolio
+from private_credit.review import review
 
 MODEL = "claude-sonnet-5-6"
 # US dollars per million tokens: input, output, cache write, cache read.
@@ -17,8 +21,9 @@ PRICES = {"claude-sonnet-5-6": (2.0, 10.0, 2.5, 0.1),
 
 SYSTEM = """\
 You help someone research private credit holdings reported by business development \
-companies (BDCs). Your tools read one monthly SEC data set, so you see each fund's \
-position at a single quarter end, with no history.
+companies (BDCs). Your tools read monthly SEC data sets. Lookups show each fund's \
+position at its latest quarter end. Only fund_review, when you have it, compares that \
+with the quarter before.
 
 Answer only from tool results, and give the filing link for the figures you quote. \
 Each result carries a filing_check. When it is not "reconciles", say so beside the \
@@ -30,11 +35,15 @@ Borrower names are extracted from free text by rules that are right about 9 time
 10, and two companies with similar names may be merged or one company split. Check \
 label_as_filed before treating positions as the same loan. A mark is fair value per \
 100 of principal. Loans by different lenders are comparable only if rate, spread, \
-maturity and period agree. Non-accrual status is not in this data. Do not give \
-investment advice."""
+maturity and period agree.
+
+Non-accrual status comes from filing footnotes. Quote the footnote when you rely on \
+it. Its absence does not prove a loan is accruing: the rule that reads footnotes can \
+miss wording. A review's flags are leads to check, not findings. When other managers \
+mark a fallen loan about the same, say the fall is shared. Do not give investment advice."""
 
 
-def build_tools(portfolio: Portfolio) -> list:
+def build_tools(portfolio: Portfolio, prior: Portfolio | None = None) -> list:
     from anthropic import beta_tool
 
     @beta_tool
@@ -73,7 +82,22 @@ def build_tools(portfolio: Portfolio) -> list:
         """
         return json.dumps(portfolio.fund_summary(cik))
 
-    return [find_company, company_holdings, find_fund, fund_summary]
+    tools = [find_company, company_holdings, find_fund, fund_summary]
+    if prior is None:
+        return tools
+
+    @beta_tool
+    def fund_review(cik: str) -> str:
+        """List one fund's loans with warning signs: on non-accrual, marked down since \
+the prior quarter, or marked unlike other managers. Revolvers, delayed draws and \
+equity are not screened for price.
+
+        Args:
+            cik: A cik returned by find_fund.
+        """
+        return json.dumps(review(portfolio, prior, cik))
+
+    return [*tools, fund_review]
 
 
 def cost(usage, model: str) -> float:
@@ -111,10 +135,12 @@ def ask(client, tools: list, messages: list, model: str = MODEL) -> str:
 def main() -> None:
     import anthropic
 
+    args = sys.argv[1:]
+    zips = [a for a in args if a.endswith(".zip")]
     print("Loading holdings...")
-    tools = build_tools(Portfolio.load(sys.argv[1]))
+    tools = build_tools(*map(Portfolio.load, zips))
     client = anthropic.Anthropic()
-    model = sys.argv[2] if len(sys.argv) > 2 else MODEL
+    model = next((a for a in args if a not in zips), MODEL)
     messages = []
     while question := input("\nQuestion (blank to quit): ").strip():
         messages.append({"role": "user", "content": question})

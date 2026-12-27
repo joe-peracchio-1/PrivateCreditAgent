@@ -55,10 +55,30 @@ Each result says whether its filing reconciles. It uses Claude Sonnet 5.6 and ne
 https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart).
 
 ```bash
-PYTHONPATH=src uv run --env-file .env python -m private_credit.agent data/raw/2026_11_bdc.zip
+PYTHONPATH=src uv run --env-file .env python -m private_credit.agent \
+    data/raw/2026_11_bdc.zip data/raw/2026_08_bdc.zip
 ```
 
 Its answers are not evaluated yet.
+
+## Fund review
+
+`review.py` lists one fund's loans that are on non-accrual, whose mark fell more
+than 3 points since the prior quarter, or that sit more than 5 points from other
+managers' median. Give the later data set, the earlier one and the fund's CIK:
+
+```bash
+PYTHONPATH=src uv run python -m private_credit.review \
+    data/raw/2026_11_bdc.zip data/raw/2026_08_bdc.zip 1920145
+```
+
+Prices are compared only where cost is within 10% of principal, which leaves out
+undrawn commitments, foreign-currency principal and loans bought at a deep
+discount. Non-accrual loans are listed regardless. `footnotes.py` reads that
+status from the filing's footnotes in the data set.
+
+Checked by hand on two funds (Goldman Sachs Private Credit and BlackRock Private
+Credit, June to September 2026).
 
 ## Known limits
 
@@ -71,4 +91,6 @@ Its answers are not evaluated yet.
 - `borrower_sample_3.csv` measures the rules with learned categories added.
 - False merges between companies are not checked.
 - One borrower can appear several times in a filing (different loans).
-- Non-accrual status is not tagged in the data set.
+- Non-accrual status is read from free-text footnotes, so wording can be missed.
+- Funds with one manager are grouped by a short hand-made list in `review.py`.
+- A loan whose spread or maturity changed is not matched to the prior quarter.
