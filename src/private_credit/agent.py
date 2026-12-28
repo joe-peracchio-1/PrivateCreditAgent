@@ -40,7 +40,8 @@ maturity and period agree.
 Non-accrual status comes from filing footnotes. Quote the footnote when you rely on \
 it. Its absence does not prove a loan is accruing: the rule that reads footnotes can \
 miss wording. A review's flags are leads to check, not findings. When other managers \
-mark a fallen loan about the same, say the fall is shared. Do not give investment advice."""
+mark a fallen loan about the same, say the fall is shared. peer_managers is how many \
+independent opinions stand behind a peer median; say so when it is only one. Do not give investment advice."""
 
 
 def build_tools(portfolio: Portfolio, prior: Portfolio | None = None) -> list:

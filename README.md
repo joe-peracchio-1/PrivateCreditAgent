@@ -65,7 +65,13 @@ Its answers are not evaluated yet.
 
 `review.py` lists one fund's loans that are on non-accrual, whose mark fell more
 than 3 points since the prior quarter, or that sit more than 5 points from other
-managers' median. Give the later data set, the earlier one and the fund's CIK:
+managers' median. Each manager counts once, however many of its funds hold the
+loan. Loans are matched on company, repayment rank (second lien, subordinated and
+first or last out are kept apart; unstated is taken as first lien), spread and
+maturity month. A lender reporting no maturity is matched only when the dated
+positions agree on one, and is labeled as such. Lots whose interest rate is
+more than 0.75 points from that of the fund's largest lot are left out as likely
+another currency. Give the later data set, the earlier one and the fund's CIK:
 
 ```bash
 PYTHONPATH=src uv run python -m private_credit.review \

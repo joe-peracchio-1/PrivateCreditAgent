@@ -15,7 +15,18 @@ _NOT_A_TERM_LOAN = re.compile(
 # list is made by hand and is incomplete.
 _MANAGERS = {"GOLDMAN": ("GOLDMAN", "PHILLIP STREET", "WEST BAY"),
              "MORGAN STANLEY": ("MORGAN STANLEY", "NORTH HAVEN", "SL INVESTMENT",
-                                "T SERIES", "LGAM")}
+                                "T SERIES", "LGAM"),
+             "NEW MOUNTAIN": ("NEW MOUNTAIN", "NMF"),
+             "APOLLO": ("APOLLO", "MIDCAP")}
+# All-in rates further apart than this suggest a different base rate, so another
+# currency, where fair value per principal also moves with the exchange rate.
+RATE_GAP = 0.0075
+# Places in the repayment line behind ordinary first lien, most specific first.
+_RANKS = [(name, re.compile(pattern, re.I)) for name, pattern in (
+    ("subordinated", r"subordinat|mezzanine|\bunsecured"),
+    ("second lien", r"\b(second|2nd)[- ]lien"),
+    ("last out", r"\b(last|second)[- ]out\b"),
+    ("first out", r"\bfirst[- ]out\b"))]
 
 
 def manager(filer: str) -> str:
@@ -23,6 +34,11 @@ def manager(filer: str) -> str:
         if filer.upper().startswith(prefixes):
             return name
     return filer.upper().split()[0]
+
+
+def rank(label: str) -> str:
+    """Where the loan stands for repayment. Unstated is taken to be first lien."""
+    return next((name for name, pattern in _RANKS if pattern.search(label)), "first lien")
 
 
 def funded(h: Holding) -> bool:
@@ -43,15 +59,68 @@ def _loans(portfolio: Portfolio) -> dict[tuple, list[Holding]]:
         for _, h in rows:
             if not _NOT_A_TERM_LOAN.search(h.label):
                 spread = round(h.spread, 4) if h.spread else None
-                loans[company, h.cik, spread, h.maturity].append(h)
+                # Lenders give different days for one maturity, so keep the month.
+                month = h.maturity[:7] if h.maturity else None
+                loans[company, h.cik, rank(h.label), spread, month].append(h)
     return loans
 
 
-def _mark(rows: list[Holding]) -> float | None:
-    rows = [h for h in rows if funded(h)]
+def _rate(rows: list[Holding]) -> float | None:
+    """The rate on the largest funded lot that states one."""
+    rated = [h for h in rows if h.rate and funded(h)]
+    return max(rated, key=lambda h: h.fair_value).rate if rated else None
+
+
+def _mark(rows: list[Holding], rate: float | None = None) -> float | None:
+    """Price of the funded lots in one currency, judged by closeness of rate."""
+    rate = rate or _rate(rows)
+    rows = [h for h in rows if funded(h)
+            and not (rate and h.rate and abs(h.rate - rate) > RATE_GAP)]
     if not rows:
         return None
     return round(100 * sum(h.fair_value for h in rows) / sum(h.principal for h in rows), 2)
+
+
+def _peer_index(loans: dict) -> dict[tuple, list]:
+    """Priced loans by company, rank and spread, each with its maturity month."""
+    index = defaultdict(list)
+    for (company, _, place, spread, month), rows in loans.items():
+        if spread and _mark(rows) is not None:
+            index[company, place, spread].append((month, rows))
+    return index
+
+
+def _peers(candidates: list, month: str | None, filer: str,
+           rate: float | None) -> list[tuple]:
+    """Other managers' marks on the same loan, as (holding, mark, how it matched).
+
+    A lender that reports no maturity is included only when every dated position
+    with this company, rank and spread matures in one month. A lender's lots whose
+    rate is far from ours are left out of its mark; unstated rates are kept.
+    """
+    dated = {m for m, _ in candidates if m}
+    single = len(dated) == 1 and month in (None, *dated)
+    found = []
+    for other_month, rows in candidates:
+        value = _mark(rows, rate)
+        if value is None or manager(rows[0].filer) == manager(filer):
+            continue
+        h = rows[0]
+        if month and other_month == month:
+            found.append((h, value, "same maturity"))
+        elif single and (month is None or other_month is None):
+            found.append((h, value, "maturity not reported"))
+    return found
+
+
+def _manager_median(others: list[tuple]) -> tuple[float | None, int]:
+    """Median across managers, so one manager's many funds count once."""
+    marks = defaultdict(list)
+    for h, value, _ in others:
+        marks[manager(h.filer)].append(value)
+    if not marks:
+        return None, 0
+    return round(median(median(values) for values in marks.values()), 2), len(marks)
 
 
 def _to_cost(rows: list[Holding]) -> float | None:
@@ -63,14 +132,10 @@ def _to_cost(rows: list[Holding]) -> float | None:
 def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
     """Loans newly or still on non-accrual, marked down, or marked unlike other managers."""
     now, before = _loans(current), _loans(prior)
-    peers = defaultdict(list)
-    for (company, other, spread, maturity), rows in now.items():
-        if spread and maturity and (value := _mark(rows)) is not None:
-            peers[company, spread, maturity].append((other, rows[0], value))
-
+    index = _peer_index(now)
     flags, loans, compared, peered = [], 0, 0, 0
     for key, rows in now.items():
-        company, fund, spread, maturity = key
+        company, fund, place, spread, month = key
         if fund != cik:
             continue
         first, earlier = rows[0], before.get(key, [])
@@ -82,13 +147,13 @@ def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
         non_accrual = bool(stopped)
         if value is None and not non_accrual:
             continue
-        others = [(h, v) for _, h, v in peers.get((company, spread, maturity), [])
-                  if manager(h.filer) != manager(first.filer)]
+        others = _peers(index.get((company, place, spread), []), month, first.filer,
+                        _rate(rows))
         loans += 1
         compared += old is not None
         peered += bool(others)
         change = round(value - old, 2) if value is not None and old is not None else None
-        peer_median = round(median(v for _, v in others), 2) if others else None
+        peer_median, managers = _manager_median(others)
         gap = round(value - peer_median, 2) if value is not None and others else None
 
         reasons = []
@@ -107,10 +172,12 @@ def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
             "mark": value, "prior_mark": old, "change": change,
             "fair_value": sum(h.fair_value for h in rows),
             "non_accrual_value_to_cost": _to_cost(stopped),
-            "peer_median": peer_median, "gap_to_peers": gap,
-            "peers": [{"lender": h.filer, "mark": v, "filing_url": h.filing_url,
+            "lien": place, "peer_median": peer_median, "peer_managers": managers,
+            "gap_to_peers": gap,
+            "peers": [{"lender": h.filer, "manager": manager(h.filer), "mark": v,
+                       "match": how, "filing_url": h.filing_url,
                        "filing_check": current.checks[h.accession].status}
-                      for h, v in others],
+                      for h, v, how in others],
             "non_accrual_footnote": next((h.non_accrual for h in rows if h.non_accrual), None),
             "filing_url": first.filing_url,
             "prior_filing_url": earlier[0].filing_url if earlier else None})

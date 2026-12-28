@@ -8,11 +8,11 @@ from private_credit.review import review
 
 
 def loan(filer, value, cik, principal=100.0, cost=99.0, period=date(2026, 9, 30),
-         non_accrual=None):
+         non_accrual=None, maturity="2030-01-01", label="Term Loan"):
     return Holding(cik=cik, filer=filer, accession=f"a{cik}{period}", form="10-Q",
-                   period=period, filed=date(2026, 11, 1), label="Acme Holdings, LLC | Term Loan",
+                   period=period, filed=date(2026, 11, 1), label=f"Acme Holdings, LLC | {label}",
                    fair_value=value, cost=cost, principal=principal, spread=0.05, rate=None,
-                   pik_rate=None, maturity="2030-01-01", filing_url="u",
+                   pik_rate=None, maturity=maturity, filing_url="u",
                    non_accrual=non_accrual)
 
 
@@ -34,6 +34,42 @@ class ReviewTest(unittest.TestCase):
     def test_same_manager_is_not_a_peer(self):
         result = run([loan("GOLDMAN SACHS FUND", 80.0, "1"), loan("WEST BAY BDC", 98.0, "2")], [])
         self.assertEqual((result["with_peers"], result["flags"]), (0, []))
+
+    def test_one_managers_funds_count_once(self):
+        [flag] = run([loan("ALPHA FUND", 80.0, "1"), loan("NORTH HAVEN A", 99.0, "2"),
+                      loan("NORTH HAVEN B", 99.0, "3"), loan("T SERIES BDC", 99.0, "4"),
+                      loan("BETA FUND", 91.0, "5")], [])["flags"]
+        self.assertEqual((flag["peer_median"], flag["peer_managers"]), (95.0, 2))
+
+    def test_second_lien_is_not_compared_with_first_lien(self):
+        result = run([loan("ALPHA FUND", 80.0, "1", label="Second Lien Term Loan"),
+                      loan("BETA FUND", 98.0, "2", label="First Lien Term Loan")], [])
+        self.assertEqual(result["with_peers"], 0)
+
+    def test_undated_lender_joins_when_there_is_one_maturity(self):
+        [flag] = run([loan("ALPHA FUND", 80.0, "1", maturity="2030-01-18"),
+                      loan("BETA FUND", 98.0, "2", maturity=None),
+                      loan("GAMMA FUND", 98.0, "3", maturity="2030-01-31")], [])["flags"]
+        self.assertEqual([p["match"] for p in flag["peers"]],
+                         ["maturity not reported", "same maturity"])
+
+    def test_undated_lender_is_left_out_when_maturities_differ(self):
+        result = run([loan("ALPHA FUND", 80.0, "1"), loan("BETA FUND", 98.0, "2", maturity=None),
+                      loan("GAMMA FUND", 98.0, "3", maturity="2032-05-01")], [])
+        self.assertEqual(result["with_peers"], 0)
+
+    def test_a_lot_in_another_currency_does_not_move_the_peer_mark(self):
+        ours = replace(loan("ALPHA FUND", 99.0, "1"), rate=0.088)
+        same = replace(loan("BETA FUND", 99.0, "2"), rate=0.086)
+        euro = replace(loan("BETA FUND", 115.0, "2", cost=101.0), rate=0.0735)
+        result = run([ours, same, euro], [])
+        self.assertEqual((result["with_peers"], result["flags"]), (1, []))
+
+    def test_the_funds_own_lot_in_another_currency_is_left_out(self):
+        main = replace(loan("ALPHA FUND", 98.0, "1"), rate=0.090)
+        other = replace(loan("ALPHA FUND", 55.0, "1", principal=50.0, cost=50.0), rate=0.078)
+        result = run([main, other, replace(loan("BETA FUND", 98.0, "2"), rate=0.090)], [])
+        self.assertEqual(result["flags"], [])
 
     def test_undrawn_line_does_not_look_like_a_fall(self):
         drawn = loan("ALPHA FUND", 98.0, "1")
