@@ -4,6 +4,7 @@ import csv
 import io
 import sys
 import zipfile
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -82,6 +83,17 @@ def _parse(row: dict[str, str]) -> Holding | None:
     )
 
 
+def _drop_unidentified(parsed: list[tuple[Holding, bool]]) -> list[Holding]:
+    """Where a filing identifies its positions, drop the few lines that only name an issuer.
+
+    Those come from other tables that describe positions already listed.
+    """
+    lines = Counter(h.accession for h, _ in parsed)
+    unnamed = Counter(h.accession for h, identified in parsed if not identified)
+    return [h for h, identified in parsed
+            if identified or unnamed[h.accession] >= 0.3 * lines[h.accession]]
+
+
 def load_holdings(zip_path: str | Path) -> list[Holding]:
     """Read current-period holdings from the soi.tsv inside a data set ZIP."""
     csv.field_size_limit(10**9)
@@ -91,7 +103,8 @@ def load_holdings(zip_path: str | Path) -> list[Holding]:
         missing = [c for c in REQUIRED if c not in (reader.fieldnames or [])]
         if missing:
             raise ValueError(f"soi.tsv is missing columns: {', '.join(missing)}")
-        return clean([h for row in reader if (h := _parse(row))])
+        parsed = [(h, bool(row.get(IDENTIFIER))) for row in reader if (h := _parse(row))]
+    return clean(_drop_unidentified(parsed))
 
 
 def main() -> None:

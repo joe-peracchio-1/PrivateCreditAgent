@@ -46,6 +46,28 @@ def drop_repeats(holdings: list) -> list:
     return list(unique.values())
 
 
+# Labels used by the schedules that list affiliated companies again.
+_AFFILIATE = re.compile(r"affiliat|\bcontrol(led)? investments|\[member\]", re.I)
+
+
+def drop_restatements(holdings: list) -> list:
+    """Drop affiliate schedule lines that list a position a second time.
+
+    Such a line states a value with neither cost nor principal. It is dropped if
+    it sits in an affiliate schedule, or if the same company is listed with a
+    cost elsewhere in the filing.
+    """
+    def name(h):
+        return h.accession, borrower_key(extract_borrower(h.label) or "") or _words(h.label)
+
+    priced = {name(h) for h in holdings if h.cost is not None}
+    # A filing that gives no cost at all has no way to tell the schedules apart.
+    with_cost = {h.accession for h in holdings if h.cost is not None}
+    return [h for h in holdings
+            if h.cost is not None or h.principal is not None or h.accession not in with_cost
+            or not (_AFFILIATE.search(h.label) or name(h) in priced)]
+
+
 def drop_totals(holdings: list) -> list:
     """Drop rows whose value is the sum of more detailed rows in the same filing."""
     filings = defaultdict(list)
@@ -70,11 +92,23 @@ def drop_totals(holdings: list) -> list:
     return [h for h in holdings if id(h) not in totals]
 
 
+# Words that show a label names a company, even where the borrower can't be read out of it.
+_COMPANY = re.compile(
+    r"\b(inc|llc|l\.l\.c|ltd|limited|lp|l\.p|corp|corporation|holdings|holdco|topco|gmbh|sarl)\b", re.I)
+
+
 def drop_nameless(holdings: list) -> list:
-    """Drop rows with no principal whose label is only a category or industry."""
-    return [h for h in holdings if h.principal is not None or extract_borrower(h.label)]
+    """Drop rows with no principal whose label is only a category or industry.
+
+    A row with a cost that names a company is kept: it is often an equity stake
+    described in a long label.
+    """
+    return [h for h in holdings
+            if h.principal is not None or extract_borrower(h.label)
+            or (h.cost is not None and _COMPANY.search(h.label))]
 
 
 def clean(holdings: list) -> list:
     """Apply every rule, in the order they depend on each other."""
-    return drop_nameless(drop_totals(drop_repeats(drop_headings(holdings))))
+    kept = drop_restatements(drop_repeats(drop_headings(holdings)))
+    return drop_nameless(drop_totals(kept))

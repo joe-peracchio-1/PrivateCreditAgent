@@ -39,6 +39,18 @@ class CleanTest(unittest.TestCase):
                    Row("Acme, LLC | Secured Debt", 500.0, principal=500.0)),
             ["Acme, LLC | Secured Debt"])
 
+    def test_drops_an_affiliate_schedule_line_with_no_cost_or_principal(self):
+        self.assertEqual(
+            labels(Row("Acme, LLC | Term Loan", 90.0, principal=100.0),
+                   Row("Controlled Investments Acme, LLC", 70.0, cost=None),
+                   Row("Beta, LLC | Common Units", 5.0, cost=None)),
+            ["Acme, LLC | Term Loan", "Beta, LLC | Common Units"])
+
+    def test_keeps_a_priced_equity_stake_with_a_long_label(self):
+        label = "Preferred Equity  Acme Holdings, LLC Industry Health Care Acquisition Date 9/2024"
+        self.assertEqual(labels(Row(label, 5.0)), [label])
+        self.assertEqual(labels(Row("First lien senior secured loans", 5.0)), [])
+
     def test_drops_balance_sheet_lines(self):
         self.assertEqual(labels(Row("Net Assets", 9.0),
                                 Row("Investments at Fair Value [Member]", 9.0)), [])

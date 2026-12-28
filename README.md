@@ -46,7 +46,9 @@ what is left with each filing's own reported portfolio value:
 PYTHONPATH=src uv run python -m private_credit.reconcile data/raw/2026_11_bdc.zip
 ```
 
-About 55% of filings match within 1% (August: 91 of 164, November: 89 of 161).
+About two thirds of filings match within 1% (August: 108 of 164, November: 112 of
+161). The loader drops two kinds of repeat: affiliate schedule lines that state a
+value with no cost or principal, and stray lines that name only an issuer.
 
 ## Agent
 

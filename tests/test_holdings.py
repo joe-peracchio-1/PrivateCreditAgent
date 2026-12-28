@@ -57,6 +57,14 @@ class LoadHoldingsTest(unittest.TestCase):
 
 
 
+class IssuerOnlyTest(unittest.TestCase):
+    def test_drops_a_stray_issuer_only_line(self):
+        rows = [BASE | {h.IDENTIFIER: f"Borrower {n}, LLC | Loan", h.FAIR_VALUE: f"{n}.0"}
+                for n in range(1, 5)]
+        rows.append(BASE | {h.IDENTIFIER: "", h.ISSUER: "Borrower 1, LLC"})
+        self.assertEqual(len(load(*rows)), 4)
+
+
 class SkipRowsTest(unittest.TestCase):
     def test_skips_joint_venture_and_breakdown_rows(self):
         columns = (*BASE, h.SUBSIDIARY, h.BREAKDOWNS[0])
