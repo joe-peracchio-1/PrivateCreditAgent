@@ -24,6 +24,8 @@ _MANAGERS = {"GOLDMAN": ("GOLDMAN", "PHILLIP STREET", "WEST BAY"),
 # All-in rates further apart than this suggest a different base rate, so another
 # currency, where fair value per principal also moves with the exchange rate.
 RATE_GAP = 0.0075
+# A PIK rate written into a label, before or after the word.
+_PIK_IN_LABEL = re.compile(r"(\d+(?:\.\d+)?)\s?%\s*PIK|\bPIK\s+(\d+(?:\.\d+)?)\s?%", re.I)
 # Places in the repayment line behind ordinary first lien, most specific first.
 _RANKS = [(name, re.compile(pattern, re.I)) for name, pattern in (
     ("subordinated", r"subordinat|mezzanine|\bunsecured"),
@@ -95,26 +97,51 @@ def _rate(rows: list[Holding]) -> float | None:
     return max(rated, key=lambda h: h.fair_value).rate if rated else None
 
 
-def _mark(rows: list[Holding], rate: float | None = None) -> float | None:
+def pik_of(h: Holding) -> float | None:
+    """The part of the interest added to the debt instead of paid in cash."""
+    if h.pik_rate:
+        return h.pik_rate
+    found = _PIK_IN_LABEL.search(h.label)
+    return float(found[1] or found[2]) / 100 if found else None
+
+
+def _same_spread(a: Holding, b: Holding) -> bool:
+    """Whether two lenders state one spread.
+
+    Some write the cash part only and others cash plus PIK, so spreads that
+    differ by exactly the PIK rate are the same.
+    """
+    gap = abs(a.spread - b.spread)
+    return any(abs(gap - part) < 0.0002 for part in (0, pik_of(a), pik_of(b)) if part is not None)
+
+
+def _other_rate(h: Holding, rate: float, pik: float | None) -> bool:
+    """Whether a lot's rate is too far from ours, with or without PIK counted."""
+    pik = pik or pik_of(h) or 0
+    return all(abs(h.rate + part - rate) > RATE_GAP for part in (0, pik, -pik))
+
+
+def _mark(rows: list[Holding], rate: float | None = None,
+          pik: float | None = None) -> float | None:
     """Price of the funded lots in one currency, judged by closeness of rate."""
     rate = rate or _rate(rows)
     rows = [h for h in rows if funded(h)
-            and not (rate and h.rate and abs(h.rate - rate) > RATE_GAP)]
+            and not (rate and h.rate and _other_rate(h, rate, pik))]
     if not rows:
         return None
     return round(100 * sum(h.fair_value for h in rows) / sum(h.principal for h in rows), 2)
 
 
 def _peer_index(loans: dict) -> dict[tuple, list]:
-    """Priced loans by company, rank and spread, each with its maturity month."""
+    """Priced loans by company and rank, each with its maturity month."""
     index = defaultdict(list)
     for (company, _, place, spread, month), rows in loans.items():
         if spread and _mark(rows) is not None:
-            index[company, place, spread].append((month, rows))
+            index[company, place].append((month, rows))
     return index
 
 
-def _peers(candidates: list, month: str | None, filer: str,
+def _peers(candidates: list, month: str | None, ours: Holding,
            rate: float | None) -> list[tuple]:
     """Other managers' marks on the same loan, as (holding, mark, how it matched).
 
@@ -122,12 +149,15 @@ def _peers(candidates: list, month: str | None, filer: str,
     with this company, rank and spread matures in one month. A lender's lots whose
     rate is far from ours are left out of its mark; unstated rates are kept.
     """
+    if not ours.spread:
+        return []
+    candidates = [(m, rows) for m, rows in candidates if _same_spread(ours, rows[0])]
     dated = {m for m, _ in candidates if m}
     single = len(dated) == 1 and month in (None, *dated)
     found = []
     for other_month, rows in candidates:
-        value = _mark(rows, rate)
-        if value is None or manager(rows[0].filer) == manager(filer):
+        value = _mark(rows, rate, pik_of(ours))
+        if value is None or manager(rows[0].filer) == manager(ours.filer):
             continue
         h = rows[0]
         if month and other_month == month:
@@ -184,8 +214,7 @@ def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
             old = None  # nothing to set an earlier mark against
         if value is None and not non_accrual:
             continue
-        others = _peers(index.get((company, place, spread), []), month, first.filer,
-                        _rate(rows))
+        others = _peers(index.get((company, place), []), month, first, _rate(rows))
         loans += 1
         compared += old is not None
         peered += bool(others)

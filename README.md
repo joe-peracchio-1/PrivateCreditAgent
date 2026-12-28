@@ -73,7 +73,9 @@ first or last out are kept apart; unstated is taken as first lien), spread and
 maturity month. A lender reporting no maturity is matched only when the dated
 positions agree on one, and is labeled as such. Lots whose interest rate is
 more than 0.75 points from that of the fund's largest lot are left out as likely
-another currency. Give the later data set, the earlier one and the fund's CIK:
+another currency. Some funds record only the cash spread and others cash plus
+PIK (interest added to the debt), so spreads that differ by exactly the PIK rate
+match, and rates are compared with and without it. Give the later data set, the earlier one and the fund's CIK:
 
 ```bash
 PYTHONPATH=src uv run python -m private_credit.review \

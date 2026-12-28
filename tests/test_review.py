@@ -71,6 +71,24 @@ class ReviewTest(unittest.TestCase):
         result = run([main, other, replace(loan("BETA FUND", 98.0, "2"), rate=0.090)], [])
         self.assertEqual(result["flags"], [])
 
+    def test_cash_spread_plus_pik_matches_a_total_spread(self):
+        total = replace(loan("ALPHA FUND", 73.0, "1", label="Term Loan (Incl. 4.50% PIK)"),
+                        spread=0.075, rate=0.1117)
+        cash = replace(loan("BETA FUND", 90.0, "2", label="Term Loan + 4.50% PIK"),
+                       spread=0.03, rate=0.114)
+        [flag] = run([total, cash], [])["flags"]
+        self.assertEqual(flag["gap_to_peers"], -17.0)
+
+    def test_a_cash_only_rate_does_not_hide_a_peer(self):
+        total = replace(loan("ALPHA FUND", 73.0, "1"), spread=0.105, rate=0.1426, pik_rate=0.095)
+        cash = replace(loan("BETA FUND", 90.0, "2"), spread=0.01, rate=0.0476, pik_rate=0.095)
+        self.assertEqual(run([total, cash], [])["with_peers"], 1)
+
+    def test_a_spread_gap_that_is_not_the_pik_stays_apart(self):
+        ours = replace(loan("ALPHA FUND", 73.0, "1"), spread=0.075, pik_rate=0.02)
+        theirs = replace(loan("BETA FUND", 90.0, "2"), spread=0.03)
+        self.assertEqual(run([ours, theirs], [])["with_peers"], 0)
+
     def test_equity_and_undrawn_commitments_are_not_loans(self):
         good = loan("ALPHA FUND", 98.0, "1")
         earnout = loan("ALPHA FUND", 50.0, "1", label="Earnout Interest", non_accrual="x")
