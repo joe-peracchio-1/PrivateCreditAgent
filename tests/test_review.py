@@ -4,7 +4,7 @@ from datetime import date
 
 from private_credit.holdings import Holding
 from private_credit.portfolio import Portfolio
-from private_credit.review import review
+from private_credit.review import lien_as_stated, review
 
 
 def loan(filer, value, cik, principal=100.0, cost=99.0, period=date(2026, 9, 30),
@@ -70,6 +70,28 @@ class ReviewTest(unittest.TestCase):
         other = replace(loan("ALPHA FUND", 55.0, "1", principal=50.0, cost=50.0), rate=0.078)
         result = run([main, other, replace(loan("BETA FUND", 98.0, "2"), rate=0.090)], [])
         self.assertEqual(result["flags"], [])
+
+    def test_equity_and_undrawn_commitments_are_not_loans(self):
+        good = loan("ALPHA FUND", 98.0, "1")
+        earnout = loan("ALPHA FUND", 50.0, "1", label="Earnout Interest", non_accrual="x")
+        promise = replace(loan("ALPHA FUND", -5.0, "1", non_accrual="x"), principal=0.0)
+        result = run([good, earnout, promise], [loan("ALPHA FUND", 98.0, "1", period=JUNE)])
+        self.assertEqual(result["flags"], [])
+
+    def test_a_flag_lists_every_piece_and_does_not_assume_first_lien(self):
+        [flag] = run([loan("ALPHA FUND", 0.0, "1", label="Other Debt", non_accrual="x"),
+                      loan("ALPHA FUND", 98.0, "1")], [])["flags"]
+        self.assertEqual(flag["lien"], "other debt")
+        self.assertEqual([p["in_flag"] for p in flag["pieces"]], [True, False])
+
+    def test_lien_is_reported_only_as_stated(self):
+        self.assertEqual(lien_as_stated("Acme | Term Loan"), "not stated")
+        self.assertEqual(lien_as_stated("Acme | One stop 1"), "unitranche")
+
+    def test_a_reported_zero_is_a_mark(self):
+        [flag] = run([loan("ALPHA FUND", 0.0, "1")],
+                     [loan("ALPHA FUND", 80.0, "1", period=JUNE)])["flags"]
+        self.assertEqual((flag["mark"], flag["reasons"]), (0.0, ["mark fell"]))
 
     def test_undrawn_line_does_not_look_like_a_fall(self):
         drawn = loan("ALPHA FUND", 98.0, "1")

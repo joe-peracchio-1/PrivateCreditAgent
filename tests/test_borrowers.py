@@ -64,5 +64,11 @@ class ExtractBorrowerTest(unittest.TestCase):
                          borrower_key("Apex Service Partners LLC"))
 
 
+class SuffixTest(unittest.TestCase):
+    def test_sarl_ends_a_name(self):
+        self.assertEqual(extract_borrower("A.T. Holdings II SARL, Biotechnology, Term Loan", ()),
+                         "A.T. Holdings II SARL")
+
+
 if __name__ == "__main__":
     unittest.main()

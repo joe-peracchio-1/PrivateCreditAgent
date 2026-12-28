@@ -20,7 +20,7 @@ beverage, food & tobacco|building products|capital goods|capital markets|chemica
 commercial & professional services|commercial and professional services|
 commercial services & supplies|commercial services and supplies|communications equipment|
 construction & engineering|consumer finance|consumer services|consumer staples distribution & retail|
-containers & packaging|distributors|diversified consumer services|diversified financial services|
+containers & packaging|containers, packaging & glass|distributors|diversified consumer services|diversified financial services|
 electrical equipment|energy equipment & services|financial services|fire: finance|food products|
 health care equipment & services|health care equipment and services|health care equipment & supplies|
 health care providers & services|health care services|health care technology|high tech industries|
@@ -93,7 +93,7 @@ _TAIL = re.compile(
 )
 _SUFFIX = re.compile(
     r"\b(?:l\.?l\.?c|inc|incorporated|corp|corporation|l\.?p|ltd|limited|b\.?v|gmbh|plc|"
-    r"s\.a\.r\.l|company|co)\b\.?",
+    r"s\.a\.r\.l|sarl|company|co)\b\.?",
     re.IGNORECASE,
 )
 # An industry left after a name with no suffix. Only multi-word ones containing "&"

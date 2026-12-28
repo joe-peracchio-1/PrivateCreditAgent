@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 from statistics import median
 
+from private_credit.borrowers import extract_borrower
 from private_credit.holdings import Holding
 from private_credit.portfolio import Portfolio
 
@@ -11,6 +12,8 @@ DROP = 3.0  # fall in mark since the prior quarter, in points per 100 of princip
 GAP = 5.0  # distance from the median of other managers' marks, in points
 _NOT_A_TERM_LOAN = re.compile(
     r"revolv|delayed|ddtl|preferred|common|warrant|\bunits?\b|equity|shares", re.I)
+# Equity and earnouts, which some filers list among a borrower's loans.
+_EQUITY_LINE = re.compile(r"\b(LP|LLC|membership) interests?\b|\bearn[- ]?out\b", re.I)
 # Funds run by one manager mark alike, so they are not a second opinion. This
 # list is made by hand and is incomplete.
 _MANAGERS = {"GOLDMAN": ("GOLDMAN", "PHILLIP STREET", "WEST BAY"),
@@ -24,6 +27,7 @@ RATE_GAP = 0.0075
 # Places in the repayment line behind ordinary first lien, most specific first.
 _RANKS = [(name, re.compile(pattern, re.I)) for name, pattern in (
     ("subordinated", r"subordinat|mezzanine|\bunsecured"),
+    ("other debt", r"\bother debt\b"),
     ("second lien", r"\b(second|2nd)[- ]lien"),
     ("last out", r"\b(last|second)[- ]out\b"),
     ("first out", r"\bfirst[- ]out\b"))]
@@ -41,13 +45,33 @@ def rank(label: str) -> str:
     return next((name for name, pattern in _RANKS if pattern.search(label)), "first lien")
 
 
+def lien_as_stated(label: str) -> str:
+    """What the filing says about rank, without the assumption matching makes."""
+    place = rank(label)
+    if place != "first lien":
+        return place
+    if re.search(r"uni[- ]?tranche|\bone stop\b", label, re.I):
+        return "unitranche"
+    stated = re.search(r"\b(first|1st)[- ]lien", label, re.I)
+    return "first lien" if stated else "not stated"
+
+
+def is_loan(h: Holding) -> bool:
+    """Whether a line is money lent: not equity, and not an undrawn commitment.
+
+    A lender who has promised to lend at full price something now worth less
+    carries the promise at a negative value.
+    """
+    return not (_EQUITY_LINE.search(h.label) or h.principal == 0 or h.fair_value < 0)
+
+
 def funded(h: Holding) -> bool:
     """Whether fair value per principal says something about price.
 
     Undrawn commitments and foreign-currency principal make cost and principal
     differ widely. This also leaves out loans bought at a deep discount.
     """
-    if not h.principal or h.principal <= 0 or h.fair_value <= 0:
+    if not h.principal or h.principal <= 0 or h.fair_value < 0:
         return False
     return h.cost is None or 0.9 <= h.cost / h.principal <= 1.1
 
@@ -57,7 +81,7 @@ def _loans(portfolio: Portfolio) -> dict[tuple, list[Holding]]:
     loans = defaultdict(list)
     for company, rows in portfolio.companies.items():
         for _, h in rows:
-            if not _NOT_A_TERM_LOAN.search(h.label):
+            if not _NOT_A_TERM_LOAN.search(h.label) and is_loan(h):
                 spread = round(h.spread, 4) if h.spread else None
                 # Lenders give different days for one maturity, so keep the month.
                 month = h.maturity[:7] if h.maturity else None
@@ -123,6 +147,15 @@ def _manager_median(others: list[tuple]) -> tuple[float | None, int]:
     return round(median(median(values) for values in marks.values()), 2), len(marks)
 
 
+def _pieces(mine: list[tuple], flagged: list[Holding]) -> list[dict]:
+    """Every line the fund holds in this company, so a blended figure can be taken apart."""
+    return [{"label_as_filed": h.label, "principal": h.principal, "cost": h.cost,
+             "fair_value": h.fair_value, "rate": h.rate,
+             "mark": round(100 * h.fair_value / h.principal, 2) if h.principal else None,
+             "non_accrual": bool(h.non_accrual), "in_flag": h in flagged}
+            for _, h in mine]
+
+
 def _to_cost(rows: list[Holding]) -> float | None:
     """Fair value per 100 of cost, which also works for loans bought at a discount."""
     cost = sum(h.cost or 0 for h in rows)
@@ -168,11 +201,13 @@ def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
         if not reasons:
             continue
         flags.append({
-            "company": company, "label_as_filed": first.label, "reasons": reasons,
+            "company": extract_borrower(first.label) or company,
+            "label_as_filed": first.label, "reasons": reasons,
             "mark": value, "prior_mark": old, "change": change,
             "fair_value": sum(h.fair_value for h in rows),
             "non_accrual_value_to_cost": _to_cost(stopped),
-            "lien": place, "peer_median": peer_median, "peer_managers": managers,
+            "lien": lien_as_stated(first.label),
+            "pieces": _pieces([p for p in current.companies[company] if p[1].cik == cik], rows), "spread": spread, "maturity_month": month, "peer_median": peer_median, "peer_managers": managers,
             "gap_to_peers": gap,
             "peers": [{"lender": h.filer, "manager": manager(h.filer), "mark": v,
                        "match": how, "filing_url": h.filing_url,

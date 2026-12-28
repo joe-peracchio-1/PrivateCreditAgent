@@ -86,6 +86,22 @@ status from the filing's footnotes in the data set.
 Checked by hand on two funds (Goldman Sachs Private Credit and BlackRock Private
 Credit, June to September 2026).
 
+Equity, earnouts and undrawn commitments are not counted as loans. Each flag
+lists every line the fund holds in that company.
+
+## Checking flags by hand
+
+`flag_sample.py` draws flags of each kind from funds whose filings reconcile in
+both quarters, at most two per fund:
+
+```bash
+PYTHONPATH=src uv run python -m private_credit.flag_sample \
+    data/raw/2026_11_bdc.zip data/raw/2026_08_bdc.zip evaluation/flag_sample.csv
+```
+
+For each row, fill in `numbers_right` (do the filings show these figures for one
+loan?) and `worth_a_look` (would you ask about it?) with yes, no or unsure.
+
 ## Known limits
 
 - One company can be split under two names (for example "Hilb Group" and
