@@ -91,6 +91,17 @@ Credit, June to September 2026).
 Equity, earnouts and undrawn commitments are not counted as loans. Each flag
 lists every line the fund holds in that company.
 
+## Explaining flags
+
+Claude can take a fund's most serious flags and explain each: what the filings show,
+possible reasons (marked as guesses), whether other lenders agree, and what to check.
+
+```bash
+PYTHONPATH=src uv run --env-file .env python -m private_credit.explain data/raw/2026_11_bdc.zip data/raw/2026_08_bdc.zip 1920145 3
+```
+
+The last number is how many flags to explain, at about five cents each.
+
 ## Checking flags by hand
 
 `flag_sample.py` draws flags of each kind from funds whose filings reconcile in

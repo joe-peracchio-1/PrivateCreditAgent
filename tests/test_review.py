@@ -112,6 +112,14 @@ class ReviewTest(unittest.TestCase):
         [flag] = run([stopped, loan("ALPHA FUND", 99.0, "1")], [])["flags"]
         self.assertIsNone(flag["mark"])
 
+    def test_an_accruing_lot_does_not_give_the_earlier_non_accrual_mark(self):
+        def lots(period):
+            return [loan("ALPHA FUND", 100.0, "1", period=period),
+                    loan("ALPHA FUND", 27.0, "1", cost=80.0, period=period, non_accrual="n")]
+
+        [flag] = run(lots(date(2026, 9, 30)), lots(JUNE))["flags"]
+        self.assertEqual((flag["mark"], flag["prior_mark"]), (None, None))
+
     def test_refuses_quarters_in_the_wrong_order(self):
         with self.assertRaises(ValueError):
             run([loan("ALPHA FUND", 80.0, "1", period=JUNE)], [loan("ALPHA FUND", 97.0, "1")])

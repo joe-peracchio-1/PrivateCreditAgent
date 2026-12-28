@@ -176,8 +176,12 @@ def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
             raise ValueError("prior data set is not from an earlier quarter")
         # A loan's accruing lots must not stand in for the ones on non-accrual.
         stopped = [h for h in rows if h.non_accrual]
-        value, old = _mark(stopped or rows), _mark(earlier)
+        # Compare like with like: a non-accrual lot with the same lot a quarter ago.
+        before_lots = [h for h in earlier if h.non_accrual] if stopped else []
+        value, old = _mark(stopped or rows), _mark(before_lots or earlier)
         non_accrual = bool(stopped)
+        if value is None:
+            old = None  # nothing to set an earlier mark against
         if value is None and not non_accrual:
             continue
         others = _peers(index.get((company, place, spread), []), month, first.filer,
