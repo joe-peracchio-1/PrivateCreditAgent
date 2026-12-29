@@ -64,6 +64,13 @@ Three of these four are information the tools do not return. These scenarios use
 clean, tidy data, so they are good at catching things getting worse and weak at
 showing improvement.
 
+## After the database
+
+58 of 65 (`evaluation/results/after_database.jsonl`). On real data the database
+gives the same review as before for all 164 funds, so the one answer of
+difference is the agent varying from run to run. A change of one or two answers
+here means nothing.
+
 ## Open question
 
 Which situations would you care most about that are missing?

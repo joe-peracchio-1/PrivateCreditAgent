@@ -7,6 +7,7 @@ from pathlib import Path
 
 import polars as pl
 
+from private_credit.database import open_quarters
 from private_credit.portfolio import Portfolio
 from private_credit.review import review
 
@@ -97,11 +98,11 @@ def to_frame(flags: list[dict]) -> pl.DataFrame:
 
 
 def main() -> None:
-    current, prior, target, *labeled = sys.argv[1:]
+    target, *labeled = sys.argv[1:]
     target = Path(target)
     if target.exists():
         sys.exit(f"{target} already exists; not overwriting hand-checked work")
-    flags = all_flags(Portfolio.load(current), Portfolio.load(prior))
+    flags = all_flags(*open_quarters())
     chosen = pick(unseen(flags, [Path(p) for p in labeled]))
     target.parent.mkdir(parents=True, exist_ok=True)
     to_frame(chosen).write_csv(target, include_bom=True)

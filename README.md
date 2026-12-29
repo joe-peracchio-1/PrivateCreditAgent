@@ -69,6 +69,19 @@ delayed draws are not screened for price, since their principal can include mone
 never drawn. Slices of collateralized loan obligations are not screened either: they
 are shares in a pool of loans, not a loan.
 
+## Database
+
+The tools read one local database, built from the data sets and the filing
+details. It is not committed. Rebuild it after changing a loading or matching
+rule. List the oldest data set first.
+
+```bash
+PYTHONPATH=src uv run python -m private_credit.database \
+    data/raw/2026_08_bdc.zip data/raw/2026_11_bdc.zip
+```
+
+The tables are described in `docs/database_design.md`.
+
 ## Agent
 
 `agent.py` answers questions with Claude, using the lookups in `portfolio.py`.
@@ -76,11 +89,11 @@ Each result says whether its filing reconciles. It uses Claude Sonnet 5.6 and ne
 https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart).
 
 ```bash
-PYTHONPATH=src uv run --env-file .env python -m private_credit.agent \
-    data/raw/2026_11_bdc.zip data/raw/2026_08_bdc.zip
+PYTHONPATH=src uv run --env-file .env python -m private_credit.agent
 ```
 
-Its answers are not evaluated yet.
+It is tested on made-up holdings with known right answers; see
+`evaluation/scenarios.md`.
 
 ## Fund review
 
@@ -98,8 +111,7 @@ PIK (interest added to the debt), so spreads that differ by exactly the PIK rate
 match, and rates are compared with and without it. Give the later data set, the earlier one and the fund's CIK:
 
 ```bash
-PYTHONPATH=src uv run python -m private_credit.review \
-    data/raw/2026_11_bdc.zip data/raw/2026_08_bdc.zip 1920145
+PYTHONPATH=src uv run python -m private_credit.review 1920145
 ```
 
 Prices are compared only where cost is within 10% of principal, which leaves out
@@ -119,7 +131,7 @@ Claude can take a fund's most serious flags and explain each: what the filings s
 possible reasons (marked as guesses), whether other lenders agree, and what to check.
 
 ```bash
-PYTHONPATH=src uv run --env-file .env python -m private_credit.explain data/raw/2026_11_bdc.zip data/raw/2026_08_bdc.zip 1920145 3
+PYTHONPATH=src uv run --env-file .env python -m private_credit.explain 1920145 3
 ```
 
 The last number is how many flags to explain, at about five cents each.
@@ -131,7 +143,7 @@ both quarters, at most two per fund:
 
 ```bash
 PYTHONPATH=src uv run python -m private_credit.flag_sample \
-    data/raw/2026_11_bdc.zip data/raw/2026_08_bdc.zip evaluation/flag_sample_2.csv \
+    evaluation/flag_sample_2.csv \
     evaluation/flag_sample.csv
 ```
 

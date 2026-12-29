@@ -1,0 +1,250 @@
+"""Build the database the tools read, and read it back.
+
+    PYTHONPATH=src uv run python -m private_credit.database \
+        data/raw/2026_08_bdc.zip data/raw/2026_11_bdc.zip
+
+Lists the oldest data set first. The database is rebuilt from scratch every time
+and is never edited by hand. See docs/database_design.md.
+"""
+
+import subprocess
+import sys
+from datetime import datetime
+from functools import cached_property
+from pathlib import Path
+
+import duckdb
+import polars as pl
+
+from private_credit.extract import Details, extracted_path
+from private_credit.holdings import Holding
+from private_credit.portfolio import Portfolio
+from private_credit.reconcile import Check
+from private_credit.review import (_NOT_A_TERM_LOAN, _loans, _mark, _peer_index, _peers, _rate,
+                                   funded, is_loan, manager, rank)
+
+PATH = Path("data/private_credit.duckdb")
+
+# `source` is the data set a row came from, which stands for the quarter: funds'
+# own period ends differ, so a date would split one quarter into several.
+SCHEMAS = {
+    "filings": {
+        "source": pl.String, "accession": pl.String, "cik": pl.String, "fund": pl.String,
+        "manager": pl.String, "period": pl.Date, "filed": pl.Date, "form": pl.String,
+        "url": pl.String, "reported_total": pl.Float64, "loaded_total": pl.Float64,
+        "status": pl.String},
+    "positions": {
+        "position_id": pl.Int64, "source": pl.String, "accession": pl.String,
+        "label": pl.String, "fair_value": pl.Float64, "cost": pl.Float64,
+        "principal": pl.Float64, "spread": pl.Float64, "rate": pl.Float64,
+        "pik_rate": pl.Float64, "maturity": pl.String, "kind": pl.String,
+        "non_accrual": pl.String, "acquired": pl.String, "row_text": pl.String,
+        "company_key": pl.String, "company_name": pl.String, "lien": pl.String,
+        "stake_id": pl.Int64, "not_priced_because": pl.String},
+    "stakes": {
+        "stake_id": pl.Int64, "source": pl.String, "accession": pl.String, "cik": pl.String,
+        "company_key": pl.String, "lien": pl.String, "spread": pl.Float64,
+        "maturity_month": pl.String, "principal": pl.Float64, "fair_value": pl.Float64,
+        "mark": pl.Float64, "non_accrual": pl.Boolean, "previous_stake_id": pl.Int64,
+        "link_reason": pl.String},
+    "matches": {
+        "stake_id": pl.Int64, "peer_stake_id": pl.Int64, "peer_mark": pl.Float64,
+        "reason": pl.String},
+    "builds": {"built_at": pl.Datetime, "code_version": pl.String, "sources": pl.String},
+}
+
+
+def _not_priced(h: Holding) -> str:
+    """Why a line with a company name is not part of any stake."""
+    if not is_loan(h):
+        return "equity or undrawn commitment"
+    if h.kind:
+        return h.kind
+    found = _NOT_A_TERM_LOAN.search(h.label)
+    return f"label says {found[0].lower()}" if found else "no company name"
+
+
+def _why_unpriced_stake(rows: list[Holding]) -> str | None:
+    if _mark(rows) is not None:
+        return None
+    return ("cost far from the amount owed, or no principal"
+            if not any(map(funded, rows)) else "other currency")
+
+
+def _rows(quarters: list[tuple[str, Portfolio, dict]]) -> dict[str, list[dict]]:
+    """Every table's rows. quarters is (source, holdings, row details), oldest first."""
+    tables = {name: [] for name in SCHEMAS}
+    previous = {}  # loan key -> stake_id a quarter earlier
+    position_id = stake_id = 0
+    for source, portfolio, details in quarters:
+        for h in {h.accession: h for h in portfolio.holdings}.values():
+            check = portfolio.checks[h.accession]
+            tables["filings"].append({
+                "source": source, "accession": h.accession, "cik": h.cik, "fund": h.filer,
+                "manager": manager(h.filer), "period": h.period, "filed": h.filed,
+                "form": h.form, "url": h.filing_url, "reported_total": check.reported,
+                "loaded_total": check.loaded, "status": check.status})
+        names = {id(h): (key, name) for key, rows in portfolio.companies.items() for name, h in rows}
+        loans = _loans(portfolio)
+        ids, stake_of, why = {}, {}, {}
+        for key, rows in loans.items():
+            stake_id += 1
+            ids[key] = stake_id
+            company, cik, place, spread, month = key
+            for h in rows:
+                stake_of[id(h)] = stake_id
+                why[id(h)] = _why_unpriced_stake(rows)
+            tables["stakes"].append({
+                "stake_id": stake_id, "source": source, "accession": rows[0].accession,
+                "cik": cik, "company_key": company, "lien": place, "spread": spread,
+                "maturity_month": month, "principal": sum(h.principal or 0 for h in rows),
+                "fair_value": sum(h.fair_value for h in rows), "mark": _mark(rows),
+                "non_accrual": any(h.non_accrual for h in rows),
+                "previous_stake_id": previous.get(key),
+                "link_reason": "same terms" if key in previous else None})
+        index = _peer_index(loans)
+        for key, rows in loans.items():
+            company, _, place, _, month = key
+            for h, value, reason in _peers(index.get((company, place), []), month, rows[0],
+                                           _rate(rows)):
+                tables["matches"].append({
+                    "stake_id": ids[key], "peer_stake_id": stake_of[id(h)],
+                    "peer_mark": value, "reason": reason})
+        for h in portfolio.holdings:
+            position_id += 1
+            key, name = names.get(id(h), (None, None))
+            found = details.get(h.accession, h.label) or {}
+            tables["positions"].append({
+                "position_id": position_id, "source": source, "accession": h.accession,
+                "label": h.label, "fair_value": h.fair_value, "cost": h.cost,
+                "principal": h.principal, "spread": h.spread, "rate": h.rate,
+                "pik_rate": h.pik_rate, "maturity": h.maturity, "kind": h.kind,
+                "non_accrual": h.non_accrual, "acquired": found.get("acquired"),
+                "row_text": found.get("row_text"), "company_key": key, "company_name": name,
+                "lien": rank(h.label), "stake_id": stake_of.get(id(h)),
+                "not_priced_because": why[id(h)] if id(h) in why else _not_priced(h)})
+        previous = ids
+    return tables
+
+
+def _code_version() -> str:
+    found = subprocess.run(["git", "describe", "--always", "--dirty"], capture_output=True,
+                           text=True, cwd=Path(__file__).parent)
+    return found.stdout.strip() or "unknown"
+
+
+class _NoDetails:
+    def get(self, accession, label):
+        return None
+
+
+def build(path: Path, quarters: list[tuple]) -> None:
+    """Replace the database. quarters is (source, Portfolio[, Details]), oldest first."""
+    tables = _rows([(q[0], q[1], q[2] if len(q) > 2 else _NoDetails()) for q in quarters])
+    tables["builds"].append({"built_at": datetime.now(), "code_version": _code_version(),
+                             "sources": " ".join(q[0] for q in quarters)})
+    path.parent.mkdir(parents=True, exist_ok=True)
+    unfinished = path.with_suffix(".building")
+    unfinished.unlink(missing_ok=True)
+    with duckdb.connect(str(unfinished)) as connection:
+        for name, schema in SCHEMAS.items():
+            frame = pl.DataFrame(tables[name], schema=schema)
+            connection.execute(f"create table {name} as select * from frame")
+    unfinished.replace(path)  # a failed build leaves the old database in place
+
+
+def _records(connection, query: str, *values) -> list[dict]:
+    result = connection.execute(query, list(values))
+    columns = [c[0] for c in result.description]
+    return [dict(zip(columns, row)) for row in result.fetchall()]
+
+
+class Stored(Portfolio):
+    """One quarter read from the database. The lookups behave as Portfolio's do."""
+
+    def __init__(self, path: Path, source: str):
+        self.path, self.source = path, source
+        with duckdb.connect(str(path), read_only=True) as connection:
+            filings = {f["accession"]: f for f in _records(
+                connection, "select * from filings where source = ?", source)}
+            positions = _records(connection, "select * from positions where source = ? "
+                                 "order by position_id", source)
+        self.checks = {a: Check(f["loaded_total"], f["reported_total"])
+                       for a, f in filings.items()}
+        self.holdings = [self._holding(p, filings[p["accession"]]) for p in positions]
+        self._positions = positions
+
+    @staticmethod
+    def _holding(p: dict, f: dict) -> Holding:
+        return Holding(
+            cik=f["cik"], filer=f["fund"], accession=f["accession"], form=f["form"],
+            period=f["period"], filed=f["filed"], label=p["label"], fair_value=p["fair_value"],
+            cost=p["cost"], principal=p["principal"], spread=p["spread"], rate=p["rate"],
+            pik_rate=p["pik_rate"], maturity=p["maturity"], filing_url=f["url"],
+            non_accrual=p["non_accrual"], kind=p["kind"])
+
+    @cached_property
+    def companies(self) -> dict[str, list[tuple[str, Holding]]]:
+        found = {}
+        for p, h in zip(self._positions, self.holdings):
+            if p["company_key"]:
+                found.setdefault(p["company_key"], []).append((p["company_name"], h))
+        return found
+
+    @cached_property
+    def _stakes(self) -> dict[int, list[Holding]]:
+        """Each stake's lots, across every quarter in the database."""
+        with duckdb.connect(str(self.path), read_only=True) as connection:
+            rows = _records(connection, """
+                select * from positions join filings using (source, accession)
+                where stake_id is not null order by position_id""")
+        found = {}
+        for row in rows:
+            found.setdefault(row["stake_id"], []).append(self._holding(row, row))
+        return found
+
+    def comparisons(self, prior: "Stored", cik: str) -> list[tuple]:
+        with duckdb.connect(str(self.path), read_only=True) as connection:
+            stakes = _records(connection, "select * from stakes where source = ? and cik = ? "
+                              "order by stake_id", self.source, cik)
+            matches = _records(connection, """
+                select m.* from matches m join stakes s using (stake_id)
+                where s.source = ? and s.cik = ? order by m.rowid""", self.source, cik)
+        peers = {}
+        for m in matches:
+            peers.setdefault(m["stake_id"], []).append(
+                (self._stakes[m["peer_stake_id"]][0], m["peer_mark"], m["reason"]))
+        return [(s["company_key"], self._stakes[s["stake_id"]],
+                 self._stakes.get(s["previous_stake_id"], []), peers.get(s["stake_id"], []))
+                for s in stakes]
+
+
+def open_quarters(path: Path = PATH) -> tuple[Stored, Stored]:
+    """The latest quarter and the one before it."""
+    if not path.exists():
+        sys.exit(f"No database at {path}; build it with private_credit.database.")
+    with duckdb.connect(str(path), read_only=True) as connection:
+        [build_row] = _records(connection, "select sources from builds")
+    *_, prior, current = build_row["sources"].split()
+    return Stored(path, current), Stored(path, prior)
+
+
+def main() -> None:
+    quarters = []
+    for zip_path in sys.argv[1:]:
+        print(f"Loading {zip_path}...", flush=True)
+        extracted = extracted_path(zip_path)
+        details = (Details(pl.read_parquet(extracted).iter_rows(named=True))
+                   if extracted.exists() else _NoDetails())
+        quarters.append((Path(zip_path).stem, Portfolio.load(zip_path), details))
+    if len(quarters) < 2:
+        sys.exit("Give at least two data sets, oldest first.")
+    build(PATH, quarters)
+    with duckdb.connect(str(PATH), read_only=True) as connection:
+        for name in SCHEMAS:
+            print(f"  {name}: {connection.execute(f'select count(*) from {name}').fetchone()[0]:,}")
+    print(f"Wrote {PATH} ({PATH.stat().st_size / 1e6:.0f} MB)")
+
+
+if __name__ == "__main__":
+    main()

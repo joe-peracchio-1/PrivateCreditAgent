@@ -53,6 +53,11 @@ class Portfolio:
                 found[key].append((name, holding))
         return found
 
+    def comparisons(self, prior: "Portfolio", cik: str) -> list[tuple]:
+        from private_credit.review import comparisons  # review imports this module
+
+        return comparisons(self, prior, cik)
+
     def find_company(self, query: str) -> dict:
         words = borrower_key(query).split()
         hits = [(key, rows) for key, rows in self.companies.items()

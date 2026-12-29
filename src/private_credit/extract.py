@@ -4,8 +4,8 @@
 
 Every value in a filing's tables is tagged with the position it belongs to, using
 the same label as the data set, so a position's row is found without matching
-names. From that row come its maturity and whether it is a revolver or a delayed
-draw. The row's text is kept too, so later rules need not read the page again.
+names. From that row come its maturity, whether it is a revolver or a delayed draw,
+and in some filings the date the fund bought it. The row's text is kept too, so later rules need not read the page again.
 """
 
 import gzip
@@ -106,6 +106,13 @@ def kind(text: str) -> str | None:
     return next((name for name, pattern in _KINDS if pattern.search(text)), None)
 
 
+# A heading over a column of purchase dates. Filings word it several ways.
+_ACQUIRED_HEADING = re.compile(
+    r"(acquisition|investment|purchase)(\s|<[^>]*>|&#160;|&nbsp;)+date"
+    r"|date(\s|<[^>]*>|&#160;|&nbsp;)+(of(\s|<[^>]*>|&#160;|&nbsp;)+)?(acquisition|investment|acquired)",
+    re.I)
+
+
 def extract(html: str, period: str) -> list[dict]:
     """One record per position at the period end (YYYY-MM-DD) that has a table row."""
     page = _Page()
@@ -119,14 +126,19 @@ def extract(html: str, period: str) -> list[dict]:
             if instant == period and (label not in found or axes < found[label][0]):
                 found[label] = (axes, context, cells)
     records = []
+    dated = bool(_ACQUIRED_HEADING.search(html))
     for label, (_, context, cells) in found.items():
         text = " | ".join(cells)
         # Purchase dates are past, so the latest date from the period on is the maturity.
         ahead = [m for m in months(text) if m >= period[:7]]
         tagged = months(page.tagged.get(context, ""))
+        # An earlier date is a purchase date only in a filing that has such a
+        # column, and only on a row that also shows when the money is due.
+        behind = [m for m in months(text) if m < period[:7]]
+        acquired = min(behind) if dated and ahead and behind else None
         records.append({"label": label, "key": row_key(label), "maturity": max(ahead, default=None),
                         "tagged_maturity": tagged[0] if tagged else None,
-                        "kind": kind(text) or kind(label), "row_text": text})
+                        "kind": kind(text) or kind(label), "acquired": acquired, "row_text": text})
     return records
 
 
@@ -156,7 +168,8 @@ class Details:
 
 SCHEMA = {"accession": pl.String, "label": pl.String, "key": pl.String,
           "maturity": pl.String,
-          "tagged_maturity": pl.String, "kind": pl.String, "row_text": pl.String}
+          "tagged_maturity": pl.String, "kind": pl.String, "acquired": pl.String,
+          "row_text": pl.String}
 
 
 def extracted_path(zip_path: str | Path) -> Path:

@@ -1,16 +1,15 @@
 """Answer questions about BDC holdings with Claude and the Portfolio lookups.
 
-    PYTHONPATH=src uv run python -m private_credit.agent data/raw/2026_11_bdc.zip \
-        [data/raw/2026_08_bdc.zip] [model]
+    PYTHONPATH=src uv run python -m private_credit.agent [model]
 
-With the prior quarter's ZIP, the agent can also review a fund for warning signs.
-
-Add --env-file .env after "uv run" if the API key is kept there.
+It reads the database that private_credit.database builds. Add --env-file .env
+after "uv run" if the API key is kept there.
 """
 
 import json
 import sys
 
+from private_credit.database import open_quarters
 from private_credit.portfolio import Portfolio
 from private_credit.review import review
 
@@ -137,12 +136,10 @@ def ask(client, tools: list, messages: list, model: str = MODEL) -> str:
 def main() -> None:
     import anthropic
 
-    args = sys.argv[1:]
-    zips = [a for a in args if a.endswith(".zip")]
     print("Loading holdings...")
-    tools = build_tools(*map(Portfolio.load, zips))
+    tools = build_tools(*open_quarters())
     client = anthropic.Anthropic()
-    model = next((a for a in args if a not in zips), MODEL)
+    model = sys.argv[1] if len(sys.argv) > 1 else MODEL
     messages = []
     while question := input("\nQuestion (blank to quit): ").strip():
         messages.append({"role": "user", "content": question})

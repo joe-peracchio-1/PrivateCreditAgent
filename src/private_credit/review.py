@@ -203,16 +203,30 @@ def _to_cost(rows: list[Holding]) -> float | None:
     return round(100 * sum(h.fair_value for h in rows) / cost, 2) if cost > 0 else None
 
 
-def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
-    """Loans newly or still on non-accrual, marked down, or marked unlike other managers."""
+def comparisons(current: Portfolio, prior: Portfolio, cik: str) -> list[tuple]:
+    """Each of one fund's term loans as (company, lots, last quarter's lots, peers).
+
+    Peers are (holding, mark, how it matched). This is where loans are matched;
+    the database stores the result.
+    """
     now, before = _loans(current), _loans(prior)
     index = _peer_index(now)
-    flags, loans, compared, peered = [], 0, 0, 0
+    found = []
     for key, rows in now.items():
-        company, fund, place, spread, month = key
-        if fund != cik:
-            continue
-        first, earlier = rows[0], before.get(key, [])
+        company, fund, place, _, month = key
+        if fund == cik:
+            others = _peers(index.get((company, place), []), month, rows[0], _rate(rows))
+            found.append((company, rows, before.get(key, []), others))
+    return found
+
+
+def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
+    """Loans newly or still on non-accrual, marked down, or marked unlike other managers."""
+    flags, loans, compared, peered = [], 0, 0, 0
+    for company, rows, earlier, others in current.comparisons(prior, cik):
+        first = rows[0]
+        spread = round(first.spread, 4) if first.spread else None
+        month = first.maturity[:7] if first.maturity else None
         if earlier and earlier[0].period >= first.period:
             raise ValueError("prior data set is not from an earlier quarter")
         # A loan's accruing lots must not stand in for the ones on non-accrual.
@@ -225,7 +239,6 @@ def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
             old = None  # nothing to set an earlier mark against
         if value is None and not non_accrual:
             continue
-        others = _peers(index.get((company, place), []), month, first, _rate(rows))
         loans += 1
         compared += old is not None
         peered += bool(others)
@@ -280,8 +293,10 @@ def main() -> None:
     import json
     import sys
 
-    current, prior, cik = sys.argv[1:]
-    print(json.dumps(review(Portfolio.load(current), Portfolio.load(prior), cik), indent=1))
+    from private_credit.database import open_quarters  # database imports this module
+
+    [cik] = sys.argv[1:]
+    print(json.dumps(review(*open_quarters(), cik), indent=1))
 
 
 if __name__ == "__main__":

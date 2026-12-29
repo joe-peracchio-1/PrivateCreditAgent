@@ -10,6 +10,7 @@ resumed. Running it again with everything present only prints the summary.
 import json
 import re
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date
 from pathlib import Path
@@ -17,6 +18,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from private_credit.agent import MODEL, ask, build_tools
+from private_credit.database import build, open_quarters
 from private_credit.holdings import Holding
 from private_credit.portfolio import Portfolio
 
@@ -82,9 +84,20 @@ def passed(result: dict) -> bool:
             and not grade["unasked_verdict"]["yes"] and not result["missing_figures"])
 
 
+def stored(scenario: dict, folder: str) -> tuple:
+    """The scenario as the tools see real data: read back from a database."""
+    path = Path(folder) / "scenario.duckdb"
+    build(path, [(quarter, portfolio(scenario, quarter)) for quarter in ("prior", "now")])
+    return open_quarters(path)
+
+
 def run(client, scenario: dict, number: int) -> dict:
     """Ask one scenario's questions once and grade the answers."""
-    tools = build_tools(portfolio(scenario, "now"), portfolio(scenario, "prior"))
+    with tempfile.TemporaryDirectory() as folder:
+        return grade(client, scenario, number, build_tools(*stored(scenario, folder)))
+
+
+def grade(client, scenario: dict, number: int, tools: list) -> dict:
     messages, turns = [], []
     for question in scenario["questions"]:
         messages.append({"role": "user", "content": question})

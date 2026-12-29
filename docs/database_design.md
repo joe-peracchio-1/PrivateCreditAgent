@@ -23,7 +23,7 @@ the database itself is not. No code has been written yet. Agreed after review.
 
 | Column | Notes |
 |---|---|
-| `accession` | SEC's id for the filing (key) |
+| `source`, `accession` | which data set, and SEC's id for the filing (key) |
 | `cik`, `fund`, `manager` | manager groups sister funds, so they count as one opinion |
 | `period`, `filed`, `form`, `url` | if a filing is amended, the latest one is used |
 | `reported_total`, `loaded_total`, `status` | whether our lines add up to the fund's total |
@@ -36,7 +36,8 @@ the database itself is not. No code has been written yet. Agreed after review.
 | `accession`, `label` | as filed |
 | `fair_value`, `cost`, `principal` | |
 | `spread`, `rate`, `pik_rate` | |
-| `maturity`, `maturity_source` | from the data set or from the filing page |
+| `maturity` | from the data set, or the filing page where it is missing |
+| `acquired` | month the fund bought it, where the filing prints it |
 | `kind`, `non_accrual` | revolver or delayed draw; the footnote saying interest stopped |
 | `row_text` | the filing's printed row |
 | `company_key`, `lien` | worked out by our rules |

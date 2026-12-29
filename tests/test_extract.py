@@ -47,6 +47,14 @@ class ExtractTest(unittest.TestCase):
         self.assertIsNone(extract(page, "2026-09-30")[0]["maturity"])
 
 
+    def test_a_purchase_date_is_read_only_under_a_heading_that_says_so(self):
+        table = "<table>" + row("c1", "Acme LLC", "2/13/2024", "2/2032") + "</table>"
+        heading = "<table><tr><td>Acquisition <br/>Date</td></tr></table>"
+        page = context("c1", "Acme LLC")
+        self.assertIsNone(extract(page + table, "2026-09-30")[0]["acquired"])
+        self.assertEqual(extract(page + heading + table, "2026-09-30")[0]["acquired"], "2024-02")
+
+
 class DetailsTest(unittest.TestCase):
     def test_a_cut_off_label_matches_only_when_the_answers_agree(self):
         stem = "Acme LLC " + "very long description " * 12

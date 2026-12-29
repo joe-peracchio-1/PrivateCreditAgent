@@ -1,7 +1,6 @@
 """Have Claude explain the most serious flags from a fund review.
 
-    PYTHONPATH=src uv run --env-file .env python -m private_credit.explain \
-        data/raw/2026_11_bdc.zip data/raw/2026_08_bdc.zip CIK [how_many]
+    PYTHONPATH=src uv run --env-file .env python -m private_credit.explain CIK [how_many]
 
 Each explanation costs a few cents.
 """
@@ -10,7 +9,7 @@ import json
 import sys
 
 from private_credit.agent import ask, build_tools
-from private_credit.portfolio import Portfolio
+from private_credit.database import open_quarters
 from private_credit.review import review
 
 REQUEST = """\
@@ -42,9 +41,9 @@ def request(result: dict, flag: dict) -> str:
 def main() -> None:
     import anthropic
 
-    current_zip, prior_zip, cik, *rest = sys.argv[1:]
+    cik, *rest = sys.argv[1:]
     print("Loading holdings...")
-    current, prior = Portfolio.load(current_zip), Portfolio.load(prior_zip)
+    current, prior = open_quarters()
     result = review(current, prior, cik)
     if "error" in result:
         sys.exit(result["error"])
