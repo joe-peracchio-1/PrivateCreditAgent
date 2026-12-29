@@ -1,10 +1,14 @@
 """Questions the agent can ask about one data set. No model calls here."""
 
+import sys
 from collections import defaultdict
 from dataclasses import replace
 from functools import cached_property
 
+import polars as pl
+
 from private_credit.borrowers import borrower_key, extract_borrower
+from private_credit.extract import add_details, extracted_path
 from private_credit.footnotes import label_key, non_accrual_positions
 from private_credit.holdings import Holding, load_holdings
 from private_credit.reconcile import Check, checks, reported_totals
@@ -32,6 +36,12 @@ class Portfolio:
         notes = non_accrual_positions(zip_path)
         holdings = [replace(h, non_accrual=notes.get((h.accession, label_key(h.label))))
                     for h in load_holdings(zip_path)]
+        extracted = extracted_path(zip_path)
+        if extracted.exists():
+            holdings = add_details(holdings, pl.read_parquet(extracted).iter_rows(named=True))
+        else:
+            print(f"No filing details at {extracted}; run private_credit.extract to add them.",
+                  file=sys.stderr)
         return cls(holdings, reported_totals(zip_path))
 
     @cached_property
@@ -59,7 +69,7 @@ class Portfolio:
             {"lender": h.filer, "lender_cik": h.cik, "period": str(h.period),
              "label_as_filed": h.label, "fair_value": h.fair_value, "cost": h.cost,
              "principal": h.principal, "mark": mark(h), "spread": h.spread, "rate": h.rate,
-             "pik_rate": h.pik_rate, "maturity": h.maturity,
+             "pik_rate": h.pik_rate, "maturity": h.maturity, "kind": h.kind,
              "non_accrual_footnote": h.non_accrual,
              "filing_check": self.checks[h.accession].status, "filing_url": h.filing_url}
             for h in rows[:MAX_POSITIONS]]}

@@ -45,6 +45,7 @@ class Holding:
     maturity: str | None  # left as filed
     filing_url: str
     non_accrual: str | None = None  # footnote saying so, if the filing has one
+    kind: str | None = None  # "revolver" or "delayed draw", as the filing's table says
 
 
 def _number(text: str | None) -> float | None:

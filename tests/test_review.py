@@ -89,6 +89,18 @@ class ReviewTest(unittest.TestCase):
         theirs = replace(loan("BETA FUND", 90.0, "2"), spread=0.03)
         self.assertEqual(run([ours, theirs], [])["with_peers"], 0)
 
+    def test_a_line_the_filing_calls_a_revolver_is_not_priced(self):
+        line = replace(loan("BETA FUND", 30.0, "2"), kind="revolver")
+        result = run([loan("ALPHA FUND", 98.0, "1"), line], [])
+        self.assertEqual(result["with_peers"], 0)
+
+    def test_maturities_a_month_apart_match_and_two_do_not(self):
+        [flag] = run([loan("ALPHA FUND", 80.0, "1", maturity="2026-12-22"),
+                      loan("BETA FUND", 98.0, "2", maturity="2027-01-22"),
+                      loan("GAMMA FUND", 60.0, "3", maturity="2027-02-22")], [])["flags"]
+        self.assertEqual([(p["lender"], p["match"]) for p in flag["peers"]],
+                         [("BETA FUND", "maturity a month apart")])
+
     def test_equity_and_undrawn_commitments_are_not_loans(self):
         good = loan("ALPHA FUND", 98.0, "1")
         earnout = loan("ALPHA FUND", 50.0, "1", label="Earnout Interest", non_accrual="x")

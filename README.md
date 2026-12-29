@@ -63,8 +63,11 @@ PYTHONPATH=src uv run python -m private_credit.extract data/raw/2026_11_bdc.zip
 The first saves each page, compressed, under `data/filings/`. SEC asks automated
 clients to give a contact, so set `EDGAR_CONTACT_EMAIL` in `.env`; it is sent only
 to www.sec.gov. The second writes `data/extracted/`. Once extraction is settled the
-pages can be deleted and fetched again if needed. The review does not use these
-details yet.
+pages can be deleted and fetched again if needed. Lookups and the review use these
+details when they are present: a missing maturity is filled in, and revolvers and
+delayed draws are not screened for price, since their principal can include money
+never drawn. Slices of collateralized loan obligations are not screened either: they
+are shares in a pool of loans, not a loan.
 
 ## Agent
 
@@ -86,8 +89,9 @@ than 3 points since the prior quarter, or that sit more than 5 points from other
 managers' median. Each manager counts once, however many of its funds hold the
 loan. Loans are matched on company, repayment rank (second lien, subordinated and
 first or last out are kept apart; unstated is taken as first lien), spread and
-maturity month. A lender reporting no maturity is matched only when the dated
-positions agree on one, and is labeled as such. Lots whose interest rate is
+maturity month, allowing one month between filers, who print the same date
+differently. A lender reporting no maturity is matched only when the dated
+positions agree that closely, and is labeled as such. Lots whose interest rate is
 more than 0.75 points from that of the fund's largest lot are left out as likely
 another currency. Some funds record only the cash spread and others cash plus
 PIK (interest added to the debt), so spreads that differ by exactly the PIK rate

@@ -11,7 +11,8 @@ from private_credit.portfolio import Portfolio
 DROP = 3.0  # fall in mark since the prior quarter, in points per 100 of principal
 GAP = 5.0  # distance from the median of other managers' marks, in points
 _NOT_A_TERM_LOAN = re.compile(
-    r"revolv|delayed|ddtl|preferred|common|warrant|\bunits?\b|equity|shares", re.I)
+    r"revolv|delayed|ddtl|preferred|common|warrant|\bunits?\b|equity|shares|"
+    r"collateralized\s+loan\s+obligation", re.I)
 # Equity and earnouts, which some filers list among a borrower's loans.
 _EQUITY_LINE = re.compile(r"\b(LP|LLC|membership) interests?\b|\bearn[- ]?out\b", re.I)
 # Funds run by one manager mark alike, so they are not a second opinion. This
@@ -83,7 +84,8 @@ def _loans(portfolio: Portfolio) -> dict[tuple, list[Holding]]:
     loans = defaultdict(list)
     for company, rows in portfolio.companies.items():
         for _, h in rows:
-            if not _NOT_A_TERM_LOAN.search(h.label) and is_loan(h):
+            # A credit line's principal can include money never drawn.
+            if not _NOT_A_TERM_LOAN.search(h.label) and not h.kind and is_loan(h):
                 spread = round(h.spread, 4) if h.spread else None
                 # Lenders give different days for one maturity, so keep the month.
                 month = h.maturity[:7] if h.maturity else None
@@ -141,27 +143,36 @@ def _peer_index(loans: dict) -> dict[tuple, list]:
     return index
 
 
+def _months_apart(a: str, b: str) -> int:
+    """Whole months between two dates written as YYYY-MM."""
+    (year_a, month_a), (year_b, month_b) = (map(int, d.split("-")) for d in (a, b))
+    return abs(12 * (year_a - year_b) + month_a - month_b)
+
+
 def _peers(candidates: list, month: str | None, ours: Holding,
            rate: float | None) -> list[tuple]:
     """Other managers' marks on the same loan, as (holding, mark, how it matched).
 
-    A lender that reports no maturity is included only when every dated position
-    with this company, rank and spread matures in one month. A lender's lots whose
+    Filers sometimes print one loan's maturity a month apart, so that much is
+    allowed. A lender that reports no maturity is included only when every dated
+    position with this company, rank and spread is that close. A lender's lots whose
     rate is far from ours are left out of its mark; unstated rates are kept.
     """
     if not ours.spread:
         return []
     candidates = [(m, rows) for m, rows in candidates if _same_spread(ours, rows[0])]
     dated = {m for m, _ in candidates if m}
-    single = len(dated) == 1 and month in (None, *dated)
+    known = dated | ({month} if month else set())
+    single = bool(dated) and all(_months_apart(a, b) <= 1 for a in known for b in known)
     found = []
     for other_month, rows in candidates:
         value = _mark(rows, rate, pik_of(ours))
         if value is None or manager(rows[0].filer) == manager(ours.filer):
             continue
         h = rows[0]
-        if month and other_month == month:
-            found.append((h, value, "same maturity"))
+        if month and other_month and _months_apart(month, other_month) <= 1:
+            found.append((h, value, "same maturity" if month == other_month
+                          else "maturity a month apart"))
         elif single and (month is None or other_month is None):
             found.append((h, value, "maturity not reported"))
     return found
@@ -182,7 +193,7 @@ def _pieces(mine: list[tuple], flagged: list[Holding]) -> list[dict]:
     return [{"label_as_filed": h.label, "principal": h.principal, "cost": h.cost,
              "fair_value": h.fair_value, "rate": h.rate,
              "mark": round(100 * h.fair_value / h.principal, 2) if h.principal else None,
-             "non_accrual": bool(h.non_accrual), "in_flag": h in flagged}
+             "non_accrual": bool(h.non_accrual), "kind": h.kind, "in_flag": h in flagged}
             for _, h in mine]
 
 

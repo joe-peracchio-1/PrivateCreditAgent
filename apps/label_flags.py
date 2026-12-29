@@ -101,7 +101,9 @@ def _(ahead, asked, back, boxes, done_button, escape, get_sample, is_done, mo, n
         _values = [part.split(" ", 1)[1] if " " in part and part != "NON-ACCRUAL" else part
                    for part in _rest[:5]]
         _stopped = "yes" if "NON-ACCRUAL" in _rest else ""
-        _pieces.append([("▶" if _flagged else ""), *map(escape, _values), _stopped])
+        _kind = next((p for p in _rest[5:] if p != "NON-ACCRUAL"), "")
+        _pieces.append([("▶" if _flagged else ""), *map(escape, _values), _stopped,
+                        escape(_kind)])
 
     _lenders = []
     for _line in row["lenders"].splitlines():
@@ -133,7 +135,7 @@ def _(ahead, asked, back, boxes, done_button, escape, get_sample, is_done, mo, n
                 f"<code style='white-space:pre-wrap'>{escape(row['label_as_filed'])}</code></div>"),
         mo.md(_links),
         mo.md("**What this fund holds in the company** (▶ marks the lines the flag is about)"),
-        _table(["", "Owed", "Cost", "Fair value", "Mark", "Rate", "Non-accrual"], _pieces),
+        _table(["", "Owed", "Cost", "Fair value", "Mark", "Rate", "Non-accrual", "Type"], _pieces),
         mo.md("**Other lenders**"),
         _table(["Lender", "Mark", "Match", "Filing"], _lenders) if _lenders
         else mo.md("None found."),

@@ -59,6 +59,7 @@ def describe(pieces: list[dict]) -> str:
         f"mark {number(p['mark'], '{:.1f}')} | "
         f"rate {number(p['rate'] and 100 * p['rate'], '{:.2f}%')}"
         f"{' | NON-ACCRUAL' if p['non_accrual'] else ''}"
+        f"{' | ' + p['kind'] if p.get('kind') else ''}"
         for p in pieces)
 
 

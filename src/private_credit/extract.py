@@ -12,6 +12,7 @@ import gzip
 import re
 import sys
 from collections import defaultdict
+from dataclasses import replace
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -24,7 +25,8 @@ _NUMERIC_DATE = re.compile(r"\b(\d{1,2})/(?:\d{1,2}/)?(\d{4}|\d{2})\b")
 _NAMED_DATE = re.compile(
     rf"\b({'|'.join(MONTHS)})[a-z]*\.? (?:\d{{1,2}}, )?(\d{{4}})\b", re.I)
 _KINDS = (("revolver", re.compile(r"revolv", re.I)),
-          ("delayed draw", re.compile(r"delayed|\bDDTL\b|\bDD\b", re.I)))
+          # "DD" alone, not the day in a date pattern such as "M/DD".
+          ("delayed draw", re.compile(r"delayed|\bDDTL\b|(?<![/\w])DD\b(?!/)", re.I)))
 
 
 class _Page(HTMLParser):
@@ -158,7 +160,21 @@ SCHEMA = {"accession": pl.String, "label": pl.String, "key": pl.String,
 
 
 def extracted_path(zip_path: str | Path) -> Path:
-    return Path("data") / "extracted" / f"{Path(zip_path).stem}.parquet"
+    """Beside the folder holding the ZIP: data/raw/x.zip to data/extracted/x.parquet."""
+    return Path(zip_path).parent.parent / "extracted" / f"{Path(zip_path).stem}.parquet"
+
+
+def add_details(holdings: list, records) -> list:
+    """Fill in what the filing pages say. A maturity the data set has is kept."""
+    details = Details(records)
+
+    def filled(h):
+        found = details.get(h.accession, h.label)
+        if not found:
+            return h
+        return replace(h, kind=found["kind"], maturity=h.maturity or found["maturity"])
+
+    return [filled(h) for h in holdings]
 
 
 def main() -> None:

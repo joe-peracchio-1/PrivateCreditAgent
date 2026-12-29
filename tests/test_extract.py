@@ -1,6 +1,9 @@
 import unittest
+from dataclasses import replace
+from datetime import date
 
-from private_credit.extract import Details, extract, row_key
+from private_credit.extract import Details, add_details, extract, kind, row_key
+from private_credit.holdings import Holding
 
 
 def context(name, label, instant="2026-09-30"):
@@ -34,6 +37,11 @@ class ExtractTest(unittest.TestCase):
         self.assertEqual(row_key("'Debt \u2013217.3% United States'"),
                          row_key("Debt  217.3% United States"))
 
+    def test_a_date_pattern_is_not_a_delayed_draw(self):
+        self.assertIsNone(kind("Term Loan M/DD 5/18/2033"))
+        self.assertIsNone(kind("MM/DD/YY"))
+        self.assertEqual(kind("TL 1L DD 03/25"), "delayed draw")
+
     def test_a_purchase_date_alone_is_not_a_maturity(self):
         page = context("c1", "Acme LLC") + "<table>" + row("c1", "Acme LLC", "04/2023") + "</table>"
         self.assertIsNone(extract(page, "2026-09-30")[0]["maturity"])
@@ -52,6 +60,18 @@ class DetailsTest(unittest.TestCase):
         two = Details([record("Term Loan", "2030-01"), record("Revolver", "2031-01")])
         self.assertIsNone(two.get("a", stem))
         self.assertIsNone(one.get("a", "Acme LLC"))
+
+
+class AddDetailsTest(unittest.TestCase):
+    def test_keeps_the_data_sets_maturity_and_fills_a_missing_one(self):
+        records = [{"accession": "a", "key": row_key("Acme"), "maturity": "2030-01",
+                    "kind": "revolver"}]
+        line = Holding("1", "F", "a", "10-Q", date(2026, 9, 30), date(2026, 11, 1), "Acme",
+                       1.0, 1.0, 1.0, None, None, None, None, "u")
+        [missing] = add_details([line], records)
+        [kept] = add_details([replace(line, maturity="2029-06-30")], records)
+        self.assertEqual((missing.maturity, missing.kind), ("2030-01", "revolver"))
+        self.assertEqual(kept.maturity, "2029-06-30")
 
 
 if __name__ == "__main__":
