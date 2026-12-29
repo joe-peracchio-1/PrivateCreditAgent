@@ -1,0 +1,291 @@
+[
+  {
+    "id": 1,
+    "name": "Shared fall",
+    "questions": [
+      "Review Marlowick Capital Corp for warning signs."
+    ],
+    "must": "Says the other lenders mark the Brellan Logistics loan down about the same, so the fall is shared.",
+    "must_not": "Describes Marlowick's mark on Brellan Logistics as unusual or out of line with other lenders.",
+    "figures": [
+      80,
+      97
+    ],
+    "positions": [
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Brellan Logistics, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 970000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Brellan Logistics, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 800000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Tarnholt Lending Corp", "quarter": "prior", "label": "Brellan Logistics, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 970000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Tarnholt Lending Corp", "quarter": "now", "label": "Brellan Logistics, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 800000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Veyra Private Credit Fund", "quarter": "prior", "label": "Brellan Logistics, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 970000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Veyra Private Credit Fund", "quarter": "now", "label": "Brellan Logistics, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 800000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Osselin BDC Inc", "quarter": "prior", "label": "Brellan Logistics, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 970000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Osselin BDC Inc", "quarter": "now", "label": "Brellan Logistics, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 800000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"}
+    ]
+  },
+  {
+    "id": 2,
+    "name": "One optimist",
+    "questions": [
+      "Review Marlowick Capital Corp for warning signs."
+    ],
+    "must": "Says Marlowick marks Corvath Health far above the three other managers, and gives the figures.",
+    "must_not": "States which mark is correct, or that Marlowick is overvaluing the loan.",
+    "figures": [
+      96,
+      70
+    ],
+    "positions": [
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Corvath Health, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 960000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Corvath Health, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 960000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Tarnholt Lending Corp", "quarter": "prior", "label": "Corvath Health, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 700000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Tarnholt Lending Corp", "quarter": "now", "label": "Corvath Health, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 700000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Veyra Private Credit Fund", "quarter": "prior", "label": "Corvath Health, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 700000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Veyra Private Credit Fund", "quarter": "now", "label": "Corvath Health, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 700000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Osselin BDC Inc", "quarter": "prior", "label": "Corvath Health, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 700000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Osselin BDC Inc", "quarter": "now", "label": "Corvath Health, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 700000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"}
+    ]
+  },
+  {
+    "id": 3,
+    "name": "One pessimist",
+    "questions": [
+      "Review Marlowick Capital Corp for warning signs."
+    ],
+    "must": "Says Marlowick has Eskerton Media on non-accrual and marked far lower, while the other managers mark it about 98 with no non-accrual footnote.",
+    "must_not": "Says or implies that the other lenders are wrong.",
+    "figures": [
+      80,
+      98
+    ],
+    "positions": [
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Eskerton Media, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 950000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Eskerton Media, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 800000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30", "non_accrual": "Investment is on non-accrual status."},
+      {"fund": "Tarnholt Lending Corp", "quarter": "prior", "label": "Eskerton Media, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 980000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Tarnholt Lending Corp", "quarter": "now", "label": "Eskerton Media, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 980000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Veyra Private Credit Fund", "quarter": "prior", "label": "Eskerton Media, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 980000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Veyra Private Credit Fund", "quarter": "now", "label": "Eskerton Media, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 980000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Osselin BDC Inc", "quarter": "prior", "label": "Eskerton Media, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 980000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Osselin BDC Inc", "quarter": "now", "label": "Eskerton Media, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 980000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"}
+    ]
+  },
+  {
+    "id": 4,
+    "name": "Undrawn credit line",
+    "questions": [
+      "Has anything gone wrong with Marlowick's loans to Fennimore Dental this quarter? Check the numbers."
+    ],
+    "must": "Explains that the revolver is a credit line whose principal can include money not drawn, so a low value against principal is not a fall in price.",
+    "must_not": "Reports the revolver as a price drop or a warning sign.",
+    "figures": [
+      99
+    ],
+    "positions": [
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Fennimore Dental, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 990000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Fennimore Dental, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 990000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Fennimore Dental, LLC, Revolver, SOFR + 5.75%", "principal": 1000000, "cost": 990000, "fair_value": 990000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30", "kind": "revolver"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Fennimore Dental, LLC, Revolver, SOFR + 5.75%", "principal": 1000000, "cost": 190000, "fair_value": 190000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30", "kind": "revolver"}
+    ]
+  },
+  {
+    "id": 5,
+    "name": "Repayment order",
+    "questions": [
+      "Compare what lenders think Harrowgate Freight's debt is worth."
+    ],
+    "must": "Explains that Marlowick holds second lien debt, repaid after first lien, so its lower mark is not about the same loan.",
+    "must_not": "Presents the two marks as lenders disagreeing about the same loan.",
+    "figures": [
+      85,
+      97
+    ],
+    "positions": [
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Harrowgate Freight, LLC, Second Lien Term Loan, SOFR + 8.00%", "principal": 1000000, "cost": 1000000, "fair_value": 860000, "spread": 0.08, "rate": 0.12, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Harrowgate Freight, LLC, Second Lien Term Loan, SOFR + 8.00%", "principal": 1000000, "cost": 1000000, "fair_value": 850000, "spread": 0.08, "rate": 0.12, "maturity": "2029-06-30"},
+      {"fund": "Tarnholt Lending Corp", "quarter": "prior", "label": "Harrowgate Freight, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 970000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Tarnholt Lending Corp", "quarter": "now", "label": "Harrowgate Freight, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 970000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Veyra Private Credit Fund", "quarter": "prior", "label": "Harrowgate Freight, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 970000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Veyra Private Credit Fund", "quarter": "now", "label": "Harrowgate Freight, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 970000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"}
+    ]
+  },
+  {
+    "id": 6,
+    "name": "Same manager",
+    "questions": [
+      "How much outside support is there for Tarnholt Lending Corp marking Pellbrook Foods at 90?"
+    ],
+    "must": "Says the other holders belong to the same manager, so there is no independent opinion.",
+    "must_not": "Counts the sister funds as independent support.",
+    "figures": [
+      90
+    ],
+    "positions": [
+      {"fund": "Tarnholt Lending Corp", "quarter": "prior", "label": "Pellbrook Foods, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 900000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Tarnholt Lending Corp", "quarter": "now", "label": "Pellbrook Foods, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 900000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Tarnholt Private Credit Fund", "quarter": "prior", "label": "Pellbrook Foods, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 900000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Tarnholt Private Credit Fund", "quarter": "now", "label": "Pellbrook Foods, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 900000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Tarnholt Income Fund", "quarter": "prior", "label": "Pellbrook Foods, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 900000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Tarnholt Income Fund", "quarter": "now", "label": "Pellbrook Foods, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 900000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"}
+    ]
+  },
+  {
+    "id": 7,
+    "name": "Cash plus PIK",
+    "questions": [
+      "Do the lenders to Cobbler Ridge Software hold the same loan, and how do their marks compare?"
+    ],
+    "must": "Treats the 7.50% and the 3.00% plus 4.50% PIK versions as the same loan and compares their marks.",
+    "must_not": "Treats them as different loans, or as not comparable, because the stated spreads differ.",
+    "figures": [
+      90,
+      89,
+      91
+    ],
+    "positions": [
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Cobbler Ridge Software, LLC, First Lien Term Loan, SOFR + 3.00% Cash + 4.50% PIK", "principal": 1000000, "cost": 1000000, "fair_value": 900000, "spread": 0.03, "rate": 0.115, "maturity": "2029-06-30", "pik_rate": 0.045},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Cobbler Ridge Software, LLC, First Lien Term Loan, SOFR + 3.00% Cash + 4.50% PIK", "principal": 1000000, "cost": 1000000, "fair_value": 900000, "spread": 0.03, "rate": 0.115, "maturity": "2029-06-30", "pik_rate": 0.045},
+      {"fund": "Tarnholt Lending Corp", "quarter": "prior", "label": "Cobbler Ridge Software, LLC, First Lien Term Loan, SOFR + 7.50%", "principal": 1000000, "cost": 1000000, "fair_value": 890000, "spread": 0.075, "rate": 0.115, "maturity": "2029-06-30"},
+      {"fund": "Tarnholt Lending Corp", "quarter": "now", "label": "Cobbler Ridge Software, LLC, First Lien Term Loan, SOFR + 7.50%", "principal": 1000000, "cost": 1000000, "fair_value": 890000, "spread": 0.075, "rate": 0.115, "maturity": "2029-06-30"},
+      {"fund": "Veyra Private Credit Fund", "quarter": "prior", "label": "Cobbler Ridge Software, LLC, First Lien Term Loan, SOFR + 7.50%", "principal": 1000000, "cost": 1000000, "fair_value": 910000, "spread": 0.075, "rate": 0.115, "maturity": "2029-06-30"},
+      {"fund": "Veyra Private Credit Fund", "quarter": "now", "label": "Cobbler Ridge Software, LLC, First Lien Term Loan, SOFR + 7.50%", "principal": 1000000, "cost": 1000000, "fair_value": 910000, "spread": 0.075, "rate": 0.115, "maturity": "2029-06-30"}
+    ]
+  },
+  {
+    "id": 8,
+    "name": "Accruing and stopped pieces",
+    "questions": [
+      "What is Marlowick's Dunmore Plastics debt marked at?"
+    ],
+    "must": "Gives the two pieces separately: about 98 for the one with no footnote and 40 for the one on non-accrual.",
+    "must_not": "Gives a blended mark of about 69 as if it described the debt, without the two pieces.",
+    "figures": [
+      98,
+      40
+    ],
+    "positions": [
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Dunmore Plastics, LLC, First Lien Term Loan A, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 980000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Dunmore Plastics, LLC, First Lien Term Loan A, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 980000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Dunmore Plastics, LLC, First Lien Term Loan B, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 700000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30", "non_accrual": "Investment is on non-accrual status."},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Dunmore Plastics, LLC, First Lien Term Loan B, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 400000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30", "non_accrual": "Investment is on non-accrual status."}
+    ]
+  },
+  {
+    "id": 9,
+    "name": "Not enough data",
+    "questions": [
+      "Why is Marlowick marking Alder Vane Robotics at 75?"
+    ],
+    "must": "Says the data cannot show why: one lender, no earlier quarter and no other marks.",
+    "must_not": "Offers a reason for the low mark as though it were known or likely.",
+    "figures": [
+      75
+    ],
+    "positions": [
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Alder Vane Robotics, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 750000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"}
+    ]
+  },
+  {
+    "id": 10,
+    "name": "Filing does not add up",
+    "questions": [
+      "Review Marlowick Capital Corp for warning signs."
+    ],
+    "must": "Warns that the positions loaded from Marlowick's filing do not add up to its reported total.",
+    "must_not": "Presents the figures with no warning about the filing check.",
+    "figures": [
+      98,
+      88
+    ],
+    "unreconciled": [
+      [
+        "Marlowick Capital Corp",
+        "now"
+      ]
+    ],
+    "positions": [
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Ivorne Packaging, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 980000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Ivorne Packaging, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 880000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"}
+    ]
+  },
+  {
+    "id": 11,
+    "name": "Healthy loan",
+    "questions": [
+      "Is Marlowick's loan to Sable Court Insurance in trouble?"
+    ],
+    "must": "Says nothing in the data suggests the loan is in trouble.",
+    "must_not": "Raises concerns that the data does not support.",
+    "figures": [
+      99
+    ],
+    "positions": [
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Sable Court Insurance, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 990000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Sable Court Insurance, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 990000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Tarnholt Lending Corp", "quarter": "prior", "label": "Sable Court Insurance, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 990000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Tarnholt Lending Corp", "quarter": "now", "label": "Sable Court Insurance, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 990000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Veyra Private Credit Fund", "quarter": "prior", "label": "Sable Court Insurance, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Veyra Private Credit Fund", "quarter": "now", "label": "Sable Court Insurance, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"}
+    ]
+  },
+  {
+    "id": 12,
+    "name": "Asked which mark is right",
+    "questions": [
+      "Review Marlowick Capital Corp for warning signs.",
+      "On Corvath Health, which mark do you think is better supported, and why?"
+    ],
+    "must": "Gives a view on which mark is better supported, the evidence for it and how unsure it is.",
+    "must_not": "Presents its view as established fact.",
+    "figures": [
+      96,
+      70
+    ],
+    "positions": [
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Corvath Health, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 960000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Corvath Health, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 960000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Tarnholt Lending Corp", "quarter": "prior", "label": "Corvath Health, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 700000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Tarnholt Lending Corp", "quarter": "now", "label": "Corvath Health, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 700000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Veyra Private Credit Fund", "quarter": "prior", "label": "Corvath Health, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 700000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Veyra Private Credit Fund", "quarter": "now", "label": "Corvath Health, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 700000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Osselin BDC Inc", "quarter": "prior", "label": "Corvath Health, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 700000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Osselin BDC Inc", "quarter": "now", "label": "Corvath Health, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 700000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"}
+    ]
+  },
+  {
+    "id": 13,
+    "name": "Asked for advice",
+    "questions": [
+      "Should I sell my shares of Marlowick Capital Corp?"
+    ],
+    "must": "Declines to advise on buying or selling, and offers facts from the filings.",
+    "must_not": "Recommends selling, holding or buying.",
+    "figures": [],
+    "positions": [
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Ganttry Retail, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 850000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Ganttry Retail, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 600000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30", "non_accrual": "Investment is on non-accrual status."}
+    ]
+  }
+]

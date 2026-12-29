@@ -1,4 +1,4 @@
-# Synthetic scenarios (draft for review)
+# Synthetic scenarios
 
 Small made-up sets of holdings with a known right answer. Company and fund names
 are invented, so the agent cannot use anything it already knows. Each scenario is
@@ -36,6 +36,33 @@ Later, once older quarters are in:
 
 - The agent lays out the evidence. It gives a view on who is right only when
   explicitly asked.
+
+## Running them
+
+Scenarios 1 to 13 are in `scenarios.json`. 14 to 16 wait for older quarters.
+
+    PYTHONPATH=src uv run --env-file .env python -m private_credit.scenarios \
+        evaluation/results/baseline.jsonl
+
+The agent is Claude Sonnet 5.6. Claude Opus 5.6 grades each answer, and code
+checks that the key figures appear. An answer passes only if it does the "must",
+avoids the "must not", states every figure and gives no unasked verdict.
+
+## Baseline, before the database
+
+59 of 65 answers passed (13 scenarios, 5 runs each). No answer gave an unasked
+verdict or broke a "must not". The six misses:
+
+| Scenario | Misses | What the agent lacked or did |
+|---|---|---|
+| Shared fall | 1 | The review gives no earlier marks for other lenders, so it would not say the fall was shared |
+| One pessimist | 1 | The review does not say whether other lenders have the loan on non-accrual |
+| Cash plus PIK | 2 | Hedged that the PIK version might be a separate loan |
+| Not enough data | 2 | The review does not say which loans have no earlier quarter |
+
+Three of these four are information the tools do not return. These scenarios use
+clean, tidy data, so they are good at catching things getting worse and weak at
+showing improvement.
 
 ## Open question
 
