@@ -97,6 +97,10 @@ there is exactly one candidate with the same lien, and record what changed. If t
 are several candidates, link nothing rather than guess. A moved due date is often an
 early sign of trouble, so it should show up, not break the history.
 
+A term one filing leaves out, a spread within 2 basis points, a due date a month
+apart and a spread written as a percent are not recorded as changes. A loan missing
+for a quarter is not linked across the gap.
+
 This changes some answers, so it comes **after** the switch has been checked.
 
 **3. Flags are not stored.** The thresholds (3 and 5 points) are still guesses, so

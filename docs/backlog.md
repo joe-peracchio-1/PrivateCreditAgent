@@ -14,16 +14,19 @@ What is known to be missing or unproven. Remove a line when it is done.
 
 ## New tools for the agent
 
-- [ ] Show a loan's mark and non-accrual status over all eight quarters.
-- [ ] Follow a loan whose terms changed, and record the change (`stake_changes`
-      in `database_design.md`).
-- [ ] Scenarios 14 to 16, which need history.
+- [ ] Scenario 15 (a whole industry falls), which needs industry data.
+- [ ] "Cash plus PIK" still hedges about half the time on whether it is one loan.
 
 ## Data quality
 
 - [ ] Subtotal and heading rows before mid-2025 make many filings not add up.
 - [ ] Purchase dates (`acquired`) are not checked against filings or used.
 - [ ] Loans bought far below the amount owed get no mark.
+- [ ] Some filers write a spread as a percent (5.0 for 0.05). History allows
+      for it; matching against other lenders does not yet.
+- [ ] A few filings put a rate in the due date field.
+- [ ] Amendment links are not checked against filings. Some may join two
+      different loans, such as one repaid and a new one made.
 - [ ] Joint venture schedules are not understood.
 - [ ] The list of sister funds under one manager is made by hand.
 

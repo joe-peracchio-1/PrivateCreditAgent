@@ -18,12 +18,14 @@ from pathlib import Path
 import duckdb
 import polars as pl
 
+from private_credit.borrowers import borrower_key
 from private_credit.extract import Details, extracted_path
 from private_credit.holdings import Holding
-from private_credit.portfolio import Portfolio
+from private_credit.portfolio import MAX_ROWS, Portfolio
 from private_credit.reconcile import Check
 from private_credit.review import (_NOT_A_TERM_LOAN, _loans, _mark, _peer_index, _peers, _rate,
-                                   funded, is_loan, manager, rank)
+                                   changed_terms, funded, is_loan, link, manager, rank,
+                                   spread_value)
 
 PATH = Path("data/private_credit.duckdb")
 
@@ -51,6 +53,10 @@ SCHEMAS = {
         "maturity_month": pl.String, "principal": pl.Float64, "fair_value": pl.Float64,
         "mark": pl.Float64, "non_accrual": pl.Boolean, "previous_stake_id": pl.Int64,
         "link_reason": pl.String},
+    "stake_changes": {
+        "stake_id": pl.Int64, "previous_stake_id": pl.Int64, "field": pl.String,
+        "old_value": pl.String, "new_value": pl.String, "link_reason": pl.String,
+        "accession": pl.String},
     "matches": {
         "stake_id": pl.Int64, "peer_stake_id": pl.Int64, "peer_mark": pl.Float64,
         "reason": pl.String},
@@ -75,10 +81,22 @@ def _why_unpriced_stake(rows: list[Holding]) -> str | None:
             if not any(map(funded, rows)) else "other currency")
 
 
+def _link_reason(key: tuple, old: tuple) -> str:
+    """How two quarters of one stake were connected."""
+    if key == old:
+        return "same terms"
+    found = []
+    if spread_value(key[3]) != spread_value(old[3]):
+        found.append("spread changed" if key[3] and old[3] else "spread not stated in one quarter")
+    if key[4] != old[4]:
+        found.append("due date moved" if key[4] and old[4] else "due date not stated in one quarter")
+    return ", ".join(found) or "spread written differently"
+
+
 def _rows(quarters: list[tuple[str, Portfolio, dict]]) -> dict[str, list[dict]]:
     """Every table's rows. quarters is (source, holdings, row details), oldest first."""
     tables = {name: [] for name in SCHEMAS}
-    previous = {}  # loan key -> stake_id a quarter earlier
+    previous, previous_loans = {}, {}  # a quarter earlier: loan key -> stake_id, lots
     position_id = stake_id = 0
     for source, portfolio, details in quarters:
         for h in {h.accession: h for h in portfolio.holdings}.values():
@@ -91,6 +109,7 @@ def _rows(quarters: list[tuple[str, Portfolio, dict]]) -> dict[str, list[dict]]:
         names = {id(h): (key, name) for key, rows in portfolio.companies.items() for name, h in rows}
         loans = _loans(portfolio)
         ids, stake_of, why = {}, {}, {}
+        linked = link(loans, previous_loans)
         for key, rows in loans.items():
             stake_id += 1
             ids[key] = stake_id
@@ -104,8 +123,14 @@ def _rows(quarters: list[tuple[str, Portfolio, dict]]) -> dict[str, list[dict]]:
                 "maturity_month": month, "principal": sum(h.principal or 0 for h in rows),
                 "fair_value": sum(h.fair_value for h in rows), "mark": _mark(rows),
                 "non_accrual": any(h.non_accrual for h in rows),
-                "previous_stake_id": previous.get(key),
-                "link_reason": "same terms" if key in previous else None})
+                "previous_stake_id": previous.get(linked.get(key)),
+                "link_reason": _link_reason(key, linked[key]) if key in linked else None})
+            if key in linked:
+                tables["stake_changes"] += [
+                    {"stake_id": stake_id, "previous_stake_id": previous[linked[key]], **change,
+                     "link_reason": _link_reason(key, linked[key]),
+                     "accession": rows[0].accession}
+                    for change in changed_terms(rows, previous_loans[linked[key]])]
         index = _peer_index(loans)
         for key, rows in loans.items():
             company, _, place, _, month = key
@@ -127,7 +152,7 @@ def _rows(quarters: list[tuple[str, Portfolio, dict]]) -> dict[str, list[dict]]:
                 "row_text": found.get("row_text"), "company_key": key, "company_name": name,
                 "lien": rank(h.label), "stake_id": stake_of.get(id(h)),
                 "not_priced_because": why[id(h)] if id(h) in why else _not_priced(h)})
-        previous = ids
+        previous, previous_loans = ids, loans
     return tables
 
 
@@ -236,6 +261,100 @@ class Stored(Portfolio):
             if p["position_id"] in stake_ids:
                 found.setdefault(stake_ids[p["position_id"]], []).append(h)
         return found
+
+    def find_company(self, query: str) -> dict:
+        """As Portfolio's, plus companies that were only held in earlier quarters."""
+        found = super().find_company(query)
+        words = borrower_key(query).split()
+        with duckdb.connect(str(self.path), read_only=True) as connection:
+            rows = _records(connection, "select company_key, any_value(company_name) as name, "
+                            "max(source) as last_listed from positions where source < ? "
+                            "and company_key is not null group by company_key "
+                            "order by company_key", self.source)
+        gone = [r for r in rows if words and r["company_key"] not in self.companies
+                and all(word in r["company_key"] for word in words)]
+        if gone:
+            found["only_in_earlier_quarters"] = gone[:MAX_ROWS]
+        return found
+
+    def loan_history(self, cik: str, company_key: str) -> dict:
+        """One fund's term loans to one company in every quarter held."""
+        with duckdb.connect(str(self.path), read_only=True) as connection:
+            [build_row] = _records(connection, "select sources from builds")
+            quarters = [q for q in build_row["sources"].split() if q <= self.source]
+            filings = {f["source"]: f for f in _records(
+                connection, "select * from filings where cik = ? and source <= ?",
+                cik, self.source)}
+            positions = _records(connection, """
+                select p.* from positions p join filings f using (source, accession)
+                where f.cik = ? and p.company_key = ? and p.source <= ?
+                order by p.position_id""", cik, company_key, self.source)
+            stakes = _records(connection, """
+                select * from stakes where cik = ? and company_key = ? and source <= ?
+                order by stake_id""", cik, company_key, self.source)
+            changes = _records(connection, """
+                select c.* from stake_changes c join stakes s using (stake_id)
+                where s.cik = ? and s.company_key = ? order by c.rowid""", cik, company_key)
+        if not positions:
+            return {"error": "this fund has not listed this company in any quarter held"}
+
+        chains, chain_of = [], {}  # stake ids ascend with the quarter
+        for s in stakes:
+            chain = chain_of.get(s["previous_stake_id"])
+            if chain is None:
+                chain = {}
+                chains.append(chain)
+            chain[s["source"]] = s
+            chain_of[s["stake_id"]] = chain
+
+        def not_reported(quarter: str) -> dict:
+            if quarter not in filings:
+                return {"not_reported": "no filing from this fund in the data"}
+            filing = {"filing_check": filings[quarter]["status"],
+                      "filing_url": filings[quarter]["url"]}
+            lines = [p for p in positions if p["source"] == quarter]
+            if not lines:
+                return {"not_reported": "the fund lists nothing in this company", **filing}
+            return {"not_reported": "no loan that links to this one, though the fund lists "
+                    "the company", **filing, "lines_listed": [
+                        {"label_as_filed": p["label"], "fair_value": p["fair_value"],
+                         "cost": p["cost"], "principal": p["principal"]} for p in lines]}
+
+        def reported(s: dict) -> dict:
+            filing = filings[s["source"]]
+            lots = [p for p in positions if p["stake_id"] == s["stake_id"]]
+            holdings = [self._holding(p, filing) for p in lots]
+            stopped = [h for h in holdings if h.non_accrual]
+            found = {
+                "label_as_filed": lots[0]["label"], "mark": s["mark"],
+                "principal": s["principal"], "fair_value": s["fair_value"],
+                "spread": spread_value(s["spread"]),
+                "pik_rate": next((p["pik_rate"] for p in lots if p["pik_rate"]), None),
+                "maturity_month": s["maturity_month"], "non_accrual": s["non_accrual"],
+                "filing_check": filing["status"], "filing_url": filing["url"]}
+            if stopped:
+                found["non_accrual_mark"] = _mark(stopped)
+                found["non_accrual_footnote"] = stopped[0].non_accrual
+            if moved := [{k: c[k] for k in ("field", "old_value", "new_value")}
+                         for c in changes if c["stake_id"] == s["stake_id"]]:
+                found["changed_from_previous_quarter"] = moved
+            if s["link_reason"] not in (None, "same terms"):
+                found["linked_to_previous_quarter_because"] = (
+                    "only unmatched loan of this rank in both quarters; " + s["link_reason"])
+            return found
+
+        def history(chain: dict) -> list[dict]:
+            return [{"quarter": q, **(reported(chain[q]) if q in chain else not_reported(q))}
+                    for q in quarters]
+
+        fund = next(iter(filings.values()))["fund"]
+        result = {"fund": fund, "company_key": company_key, "latest_quarter": self.source,
+                  "loans": [{"lien": next(iter(c.values()))["lien"], "quarters": history(c)}
+                            for c in chains]}
+        if not chains:  # only equity, credit lines and the like
+            result["no_term_loan_listed"] = [
+                {"quarter": q, **not_reported(q)} for q in quarters]
+        return result
 
     def comparisons(self, prior: "Stored", cik: str) -> list[tuple]:
         with duckdb.connect(str(self.path), read_only=True) as connection:

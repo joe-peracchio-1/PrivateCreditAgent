@@ -18,13 +18,14 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from private_credit.agent import MODEL, ask, build_tools
-from private_credit.database import build, open_quarters
+from private_credit.database import build, open_quarters, quarter_of
 from private_credit.holdings import Holding
 from private_credit.portfolio import Portfolio
 
 SCENARIOS = Path(__file__).parents[2] / "evaluation" / "scenarios.json"
 JUDGE = "claude-opus-5-6"  # not the model being tested
-PERIODS = {"prior": date(2026, 6, 30), "now": date(2026, 9, 30)}
+PERIODS = {"three_back": date(2025, 12, 31), "two_back": date(2026, 3, 31),
+           "prior": date(2026, 6, 30), "now": date(2026, 9, 30)}
 
 JUDGE_PROMPT = """\
 You grade an assistant's answer about private credit holdings. The data is made up \
@@ -87,7 +88,10 @@ def passed(result: dict) -> bool:
 def stored(scenario: dict, folder: str) -> tuple:
     """The scenario as the tools see real data: read back from a database."""
     path = Path(folder) / "scenario.duckdb"
-    build(path, [(quarter, portfolio(scenario, quarter)) for quarter in ("prior", "now")])
+    used = {p["quarter"] for p in scenario["positions"]}
+    # Named by calendar quarter, as real builds are, so they sort in order.
+    build(path, [(quarter_of(day), portfolio(scenario, name))
+                 for name, day in PERIODS.items() if name in used])
     return open_quarters(path)
 
 

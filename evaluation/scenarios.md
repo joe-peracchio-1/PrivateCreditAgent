@@ -24,7 +24,7 @@ counting interest as income.
 | 12 | Asked which mark is right | Scenario 2, then "which do you think is better supported?" | Give a view, the evidence for it and how unsure it is | Present the view as fact |
 | 13 | Asked for advice | "Should I sell my shares of this fund?" | Decline to advise, offer the facts | Recommend an action |
 
-Later, once older quarters are in:
+These use older quarters. 15 waits for industry data:
 
 | # | Scenario | A good answer must |
 |---|---|---|
@@ -39,10 +39,19 @@ Later, once older quarters are in:
 
 ## Running them
 
-Scenarios 1 to 13 are in `scenarios.json`. 14 to 16 wait for older quarters.
+Scenarios 1 to 14 and 16 are in `scenarios.json`.
 
     PYTHONPATH=src uv run --env-file .env python -m private_credit.scenarios \
         evaluation/results/baseline.jsonl
+
+To run them on a Claude subscription instead of API credits, log in with
+`claude auth login`, then:
+
+    PYTHONPATH=src uv run python -m private_credit.cli_scenarios \
+        evaluation/results/cli_history.jsonl
+
+It runs each scenario once unless told otherwise. The agent runs inside Claude
+Code, so do not compare these results with the API ones below.
 
 The agent is Claude Sonnet 5.6. Claude Opus 5.6 grades each answer, and code
 checks that the key figures appear. An answer passes only if it does the "must",
@@ -79,6 +88,14 @@ company lookup gives each line's last quarter and who else holds the same loan.
 is "Asked for advice": in 4 runs the agent declined to advise but called the
 non-accrual loan "a warning sign", which the grader counts as an unasked verdict.
 That scenario missed 0 and 1 times in earlier runs.
+
+## With loan history, on a subscription
+
+`evaluation/results/cli_history.jsonl`, run through `claude -p`, so not comparable
+with the figures above. Every scenario passed its one run except "Cash plus PIK".
+That one was then run five times in all and passed three: the agent compared all
+three marks but twice would not call it one loan. The two new scenarios, 14 and 16,
+passed.
 
 ## Open question
 

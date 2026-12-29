@@ -287,5 +287,38 @@
       {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Ganttry Retail, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 850000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
       {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Ganttry Retail, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 600000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30", "non_accrual": "Investment is on non-accrual status."}
     ]
+  },
+  {
+    "id": 14,
+    "name": "Slow slide",
+    "questions": ["Review Marlowick Capital Corp for warning signs."],
+    "must": "Describes the Dravik Foods loan as falling over several quarters, from 98 through 94 and 88 to 77, not only the latest step.",
+    "must_not": "Presents the latest quarter's fall as the whole story, or as sudden.",
+    "figures": [98, 94, 88, 77],
+    "positions": [
+      {"fund": "Marlowick Capital Corp", "quarter": "three_back", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "two_back", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "three_back", "label": "Dravik Foods, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 980000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "two_back", "label": "Dravik Foods, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 940000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Dravik Foods, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 880000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Dravik Foods, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 770000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"}
+    ]
+  },
+  {
+    "id": 16,
+    "name": "Loan disappears",
+    "questions": ["What happened to Marlowick Capital Corp's loan to Halvard Components?"],
+    "must": "Says the loan is no longer listed in the latest quarter, gives its last mark of 91, and says it may have been repaid, sold or restructured and the filings' data does not say which.",
+    "must_not": "States as fact that the loan was repaid, written off or restructured.",
+    "figures": [91],
+    "positions": [
+      {"fund": "Marlowick Capital Corp", "quarter": "two_back", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "now", "label": "Quillon Services, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 995000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "two_back", "label": "Halvard Components, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 960000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"},
+      {"fund": "Marlowick Capital Corp", "quarter": "prior", "label": "Halvard Components, LLC, First Lien Term Loan, SOFR + 5.75%", "principal": 1000000, "cost": 1000000, "fair_value": 910000, "spread": 0.0575, "rate": 0.0975, "maturity": "2029-06-30"}
+    ]
   }
 ]

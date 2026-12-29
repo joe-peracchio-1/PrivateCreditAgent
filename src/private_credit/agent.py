@@ -21,8 +21,9 @@ PRICES = {"claude-sonnet-5-6": (2.0, 10.0, 2.5, 0.1),
 SYSTEM = """\
 You help someone research private credit holdings reported by business development \
 companies (BDCs). Your tools read monthly SEC data sets. Lookups show each fund's \
-position at its latest quarter end. Only fund_review, when you have it, compares that \
-with the quarter before.
+position at its latest quarter end. fund_review, when you have it, compares that with \
+the quarter before only. loan_history, when you have it, goes back up to eight quarters: \
+use it before describing a trend, or when a loan may have changed or gone.
 
 Answer only from tool results, and give the filing link for the figures you quote. \
 Each result carries a filing_check. When it is not "reconciles", say so beside the \
@@ -100,7 +101,24 @@ equity are not screened for price.
         """
         return json.dumps(review(portfolio, prior, cik))
 
-    return [*tools, fund_review]
+    tools.append(fund_review)
+    if not hasattr(portfolio, "loan_history"):
+        return tools
+
+    @beta_tool
+    def loan_history(cik: str, company_key: str) -> str:
+        """Show one fund's term loans to one company quarter by quarter: mark, \
+non-accrual, amount owed, spread, due date and what changed. It says when a quarter \
+has no matching loan. That alone does not say why: the data does not record \
+repayments, sales or restructurings.
+
+        Args:
+            cik: A cik returned by find_fund.
+            company_key: A company_key returned by find_company.
+        """
+        return json.dumps(portfolio.loan_history(cik, company_key))
+
+    return [*tools, loan_history]
 
 
 def cost(usage, model: str) -> float:

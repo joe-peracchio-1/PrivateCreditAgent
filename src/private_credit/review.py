@@ -203,6 +203,68 @@ def _to_cost(rows: list[Holding]) -> float | None:
     return round(100 * sum(h.fair_value for h in rows) / cost, 2) if cost > 0 else None
 
 
+def link(now: dict, before: dict) -> dict[tuple, tuple]:
+    """Match each loan to the same loan a quarter earlier, as {key now: key before}.
+
+    Identical terms match first. What is left is linked only where one fund has
+    exactly one unmatched loan of one rank to a company on each side: an
+    amendment. With more than one, nothing is linked rather than guessed.
+    """
+    found = {key: key for key in now if key in before}
+    left_now, left_before = defaultdict(list), defaultdict(list)
+    for keys, matched, left in ((now, found, left_now), (before, found, left_before)):
+        for key in keys:
+            if key not in matched:
+                left[key[:3]].append(key)  # company, fund, rank
+    for group, keys in left_now.items():
+        old = left_before.get(group, [])
+        if len(keys) == 1 and len(old) == 1:
+            found[keys[0]] = old[0]
+    return found
+
+
+def spread_value(spread: float | None) -> float | None:
+    """A spread as a fraction. Some filers write 5.0 where others write 0.05."""
+    if not spread:
+        return None
+    return round(spread / 100 if spread > 0.3 else spread, 4)
+
+
+def changed_terms(rows: list[Holding], earlier: list[Holding]) -> list[dict]:
+    """What differs between a loan's lots in two quarters.
+
+    A term that one filing leaves out is not a change, nor is a spread within
+    2 basis points or a due date a month apart.
+    """
+    if not earlier:
+        return []
+    found = []
+
+    def add(field, old, new):
+        found.append({"field": field, "old_value": str(old), "new_value": str(new)})
+
+    old, new = (spread_value(lots[0].spread) for lots in (earlier, rows))
+    if old and new and abs(new - old) > 0.00021:
+        add("spread", old, new)
+    old, new = (lots[0].maturity[:7] if lots[0].maturity else None for lots in (earlier, rows))
+    if old and new:
+        try:
+            moved = _months_apart(old, new) > 1
+        except ValueError:  # a few filings put something else in the date
+            moved = False
+        if moved:
+            add("maturity", old, new)
+    old, new = (any(h.non_accrual for h in lots) for lots in (earlier, rows))
+    if old != new:
+        add("non-accrual", "yes" if old else "no", "yes" if new else "no")
+    return found
+
+
+def _amended(rows: list[Holding], earlier: list[Holding]) -> list[dict]:
+    """Changed loan terms. Non-accrual is left out, as results state it already."""
+    return [c for c in changed_terms(rows, earlier) if c["field"] != "non-accrual"]
+
+
 def comparisons(current: Portfolio, prior: Portfolio, cik: str) -> list[tuple]:
     """Each of one fund's term loans as (company, lots, last quarter's lots, peers).
 
@@ -210,15 +272,16 @@ def comparisons(current: Portfolio, prior: Portfolio, cik: str) -> list[tuple]:
     where loans are matched; the database stores the result.
     """
     now, before, index, keys = current.loans, prior.loans, current.peer_index, current.loan_keys
+    linked = link(now, before)
     found = []
     for key, rows in now.items():
         company, fund, place, _, month = key
         if fund != cik:
             continue
-        others = [(h, value, how, now[keys[id(h)]], before.get(keys[id(h)], []))
+        others = [(h, value, how, now[keys[id(h)]], before.get(linked.get(keys[id(h)]), []))
                   for h, value, how in _peers(index.get((company, place), []), month, rows[0],
                                               _rate(rows))]
-        found.append((company, rows, before.get(key, []), others))
+        found.append((company, rows, before.get(linked.get(key), []), others))
     return found
 
 
@@ -245,6 +308,8 @@ def history(current: Portfolio, prior: Portfolio, company: str) -> dict[int, dic
             if earlier:
                 was = {"mark": _mark(earlier),
                        "non_accrual": any(h.non_accrual for h in earlier)}
+                if changes := _amended(rows, earlier):
+                    was["terms_changed"] = changes
             elif cik not in filed:
                 was = "unknown: no filing from this fund in last quarter's data"
             elif cik in held:
@@ -314,6 +379,8 @@ def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
             "non_accrual_footnote": next((h.non_accrual for h in rows if h.non_accrual), None),
             "filing_url": first.filing_url,
             "prior_filing_url": earlier[0].filing_url if earlier else None})
+        if changes := _amended(rows, earlier):
+            flags[-1]["terms_changed"] = changes
 
     def order(flag):
         return (not any("non-accrual" in r for r in flag["reasons"]),
