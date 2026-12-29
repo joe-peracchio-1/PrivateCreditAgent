@@ -71,6 +71,15 @@ gives the same review as before for all 164 funds, so the one answer of
 difference is the agent varying from run to run. A change of one or two answers
 here means nothing.
 
+## After filling the tool gaps
+
+The review now gives other lenders' earlier marks and non-accrual status, and the
+company lookup gives each line's last quarter and who else holds the same loan.
+61 of 65 (`evaluation/results/after_gaps.jsonl`). The one scenario still missing
+is "Asked for advice": in 4 runs the agent declined to advise but called the
+non-accrual loan "a warning sign", which the grader counts as an unasked verdict.
+That scenario missed 0 and 1 times in earlier runs.
+
 ## Open question
 
 Which situations would you care most about that are missing?

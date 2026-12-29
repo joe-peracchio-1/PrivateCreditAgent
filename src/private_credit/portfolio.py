@@ -53,6 +53,23 @@ class Portfolio:
                 found[key].append((name, holding))
         return found
 
+    @cached_property
+    def loans(self) -> dict[tuple, list[Holding]]:
+        from private_credit.review import _loans
+
+        return _loans(self)
+
+    @cached_property
+    def loan_keys(self) -> dict[int, tuple]:
+        """Which loan a holding belongs to, by the holding's id()."""
+        return {id(h): key for key, rows in self.loans.items() for h in rows}
+
+    @cached_property
+    def peer_index(self) -> dict[tuple, list]:
+        from private_credit.review import _peer_index
+
+        return _peer_index(self.loans)
+
     def comparisons(self, prior: "Portfolio", cik: str) -> list[tuple]:
         from private_credit.review import comparisons  # review imports this module
 
@@ -67,16 +84,22 @@ class Portfolio:
             {"company_key": key, "name": rows[0][0], "lenders": len({h.cik for _, h in rows})}
             for key, rows in hits[:MAX_ROWS]]}
 
-    def company_holdings(self, company_key: str) -> dict:
+    def company_holdings(self, company_key: str, prior: "Portfolio | None" = None) -> dict:
         rows = sorted((h for _, h in self.companies.get(company_key, [])),
                       key=lambda h: (h.filer, -h.fair_value))
+        past = {}
+        if prior is not None:
+            from private_credit.review import history
+
+            past = history(self, prior, company_key)
         return {"positions": len(rows), "shown": min(len(rows), MAX_POSITIONS), "holdings": [
             {"lender": h.filer, "lender_cik": h.cik, "period": str(h.period),
              "label_as_filed": h.label, "fair_value": h.fair_value, "cost": h.cost,
              "principal": h.principal, "mark": mark(h), "spread": h.spread, "rate": h.rate,
              "pik_rate": h.pik_rate, "maturity": h.maturity, "kind": h.kind,
              "non_accrual_footnote": h.non_accrual,
-             "filing_check": self.checks[h.accession].status, "filing_url": h.filing_url}
+             "filing_check": self.checks[h.accession].status, "filing_url": h.filing_url,
+             **past.get(id(h), {})}
             for h in rows[:MAX_POSITIONS]]}
 
     def find_fund(self, query: str) -> dict:

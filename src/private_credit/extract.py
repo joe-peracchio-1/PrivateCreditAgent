@@ -6,6 +6,9 @@ Every value in a filing's tables is tagged with the position it belongs to, usin
 the same label as the data set, so a position's row is found without matching
 names. From that row come its maturity, whether it is a revolver or a delayed draw,
 and in some filings the date the fund bought it. The row's text is kept too, so later rules need not read the page again.
+
+Footnotes are read as well, for non-accrual status. The data set carries few of
+them for quarters before mid-2026.
 """
 
 import gzip
@@ -13,12 +16,14 @@ import re
 import sys
 from collections import defaultdict
 from dataclasses import replace
+from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
 
 import polars as pl
 
 from private_credit.filings import FOLDER, saved_path
+from private_credit.footnotes import non_accrual_note
 
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 _NUMERIC_DATE = re.compile(r"\b(\d{1,2})/(?:\d{1,2}/)?(\d{4}|\d{2})\b")
@@ -37,6 +42,11 @@ class _Page(HTMLParser):
         self.contexts = {}  # id -> (label, instant, number of dimensions)
         self.rows = []  # (cell texts, contexts of the fair values in the row)
         self.tagged = {}  # context -> maturity text, where the filing tags one
+        self.facts = {}  # fact id -> context
+        self.footnotes = {}  # id of a footnote or its continuation -> text
+        self.continued = {}  # the same ids -> id the text carries on at
+        self.links = []  # (fact ids, footnote ids)
+        self._notes = []  # footnotes being read
         self._context = None
         self._reading = None  # "label" or "instant" while inside that element
         self._open = []  # rows being read; tables can nest
@@ -56,7 +66,17 @@ class _Page(HTMLParser):
             self._open.append(([], set()))
         elif tag in ("td", "th") and self._open:
             self._open[-1][0].append("")
-        elif tag == "ix:nonfraction" and self._open:
+        elif tag in ("ix:footnote", "ix:continuation"):
+            note = attributes.get("id")
+            self._notes.append(note)
+            self.footnotes.setdefault(note, "")
+            self.continued[note] = attributes.get("continuedat")
+        elif tag == "ix:relationship":
+            self.links.append((attributes.get("fromrefs", "").split(),
+                               attributes.get("torefs", "").split()))
+        if tag in ("ix:nonfraction", "ix:nonnumeric") and attributes.get("id"):
+            self.facts[attributes["id"]] = attributes.get("contextref")
+        if tag == "ix:nonfraction" and self._open:
             if attributes.get("name", "").endswith("InvestmentOwnedAtFairValue"):
                 self._open[-1][1].add(attributes.get("contextref"))
         elif tag == "ix:nonnumeric":
@@ -78,8 +98,21 @@ class _Page(HTMLParser):
                 self.rows.append(([t for c in cells if (t := " ".join(c.split()))], contexts))
         elif tag == "ix:nonnumeric":
             self._maturity = None
+        elif tag in ("ix:footnote", "ix:continuation") and self._notes:
+            self._notes.pop()
+
+    def footnote(self, note: str) -> str:
+        """A footnote's whole text, following the pieces it is split into."""
+        parts, seen = [], set()
+        while note in self.footnotes and note not in seen:
+            seen.add(note)
+            parts.append(self.footnotes[note])
+            note = self.continued.get(note)
+        return " ".join(" ".join(parts).split())
 
     def handle_data(self, data):
+        for note in self._notes:
+            self.footnotes[note] += data
         if self._reading:
             self._context[self._reading] += data
         elif self._open and self._open[-1][0]:
@@ -125,6 +158,16 @@ def extract(html: str, period: str) -> list[dict]:
             # The plainest context is the one used in the schedule of investments.
             if instant == period and (label not in found or axes < found[label][0]):
                 found[label] = (axes, context, cells)
+    notes = {}  # label -> footnote saying it is on non-accrual
+    for facts, footnotes in page.links:
+        said = [n for f in footnotes
+                if (n := non_accrual_note(page.footnote(f), date.fromisoformat(period)))]
+        if not said:
+            continue
+        for fact in facts:
+            label, instant, _ = page.contexts.get(page.facts.get(fact), ("", "", 0))
+            if instant == period:
+                notes.setdefault(label, said[0])
     records = []
     dated = bool(_ACQUIRED_HEADING.search(html))
     for label, (_, context, cells) in found.items():
@@ -138,7 +181,8 @@ def extract(html: str, period: str) -> list[dict]:
         acquired = min(behind) if dated and ahead and behind else None
         records.append({"label": label, "key": row_key(label), "maturity": max(ahead, default=None),
                         "tagged_maturity": tagged[0] if tagged else None,
-                        "kind": kind(text) or kind(label), "acquired": acquired, "row_text": text})
+                        "kind": kind(text) or kind(label), "acquired": acquired,
+                        "non_accrual": notes.get(label), "row_text": text})
     return records
 
 
@@ -162,14 +206,14 @@ class Details:
         if len(label.encode()) < CUT:
             return None
         matches = [r for r in self.filings[accession] if r["key"].startswith(key)]
-        answers = {(r["maturity"], r["kind"]) for r in matches}
+        answers = {(r["maturity"], r["kind"], bool(r.get("non_accrual"))) for r in matches}
         return matches[0] if len(answers) == 1 else None
 
 
 SCHEMA = {"accession": pl.String, "label": pl.String, "key": pl.String,
           "maturity": pl.String,
           "tagged_maturity": pl.String, "kind": pl.String, "acquired": pl.String,
-          "row_text": pl.String}
+          "non_accrual": pl.String, "row_text": pl.String}
 
 
 def extracted_path(zip_path: str | Path) -> Path:
@@ -185,7 +229,8 @@ def add_details(holdings: list, records) -> list:
         found = details.get(h.accession, h.label)
         if not found:
             return h
-        return replace(h, kind=found["kind"], maturity=h.maturity or found["maturity"])
+        return replace(h, kind=found["kind"], maturity=h.maturity or found["maturity"],
+                       non_accrual=h.non_accrual or found.get("non_accrual"))
 
     return [filled(h) for h in holdings]
 

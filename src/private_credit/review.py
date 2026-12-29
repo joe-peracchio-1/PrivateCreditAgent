@@ -181,7 +181,7 @@ def _peers(candidates: list, month: str | None, ours: Holding,
 def _manager_median(others: list[tuple]) -> tuple[float | None, int]:
     """Median across managers, so one manager's many funds count once."""
     marks = defaultdict(list)
-    for h, value, _ in others:
+    for h, value, *_ in others:
         marks[manager(h.filer)].append(value)
     if not marks:
         return None, 0
@@ -206,17 +206,55 @@ def _to_cost(rows: list[Holding]) -> float | None:
 def comparisons(current: Portfolio, prior: Portfolio, cik: str) -> list[tuple]:
     """Each of one fund's term loans as (company, lots, last quarter's lots, peers).
 
-    Peers are (holding, mark, how it matched). This is where loans are matched;
-    the database stores the result.
+    A peer is (holding, mark, how it matched, lots, last quarter's lots). This is
+    where loans are matched; the database stores the result.
     """
-    now, before = _loans(current), _loans(prior)
-    index = _peer_index(now)
+    now, before, index, keys = current.loans, prior.loans, current.peer_index, current.loan_keys
     found = []
     for key, rows in now.items():
         company, fund, place, _, month = key
-        if fund == cik:
-            others = _peers(index.get((company, place), []), month, rows[0], _rate(rows))
-            found.append((company, rows, before.get(key, []), others))
+        if fund != cik:
+            continue
+        others = [(h, value, how, now[keys[id(h)]], before.get(keys[id(h)], []))
+                  for h, value, how in _peers(index.get((company, place), []), month, rows[0],
+                                              _rate(rows))]
+        found.append((company, rows, before.get(key, []), others))
+    return found
+
+
+def _earlier_mark(rows: list[Holding], earlier: list[Holding], rate: float | None,
+                  pik: float | None) -> float | None:
+    """Last quarter's mark, comparing non-accrual lots with non-accrual lots."""
+    if any(h.non_accrual for h in rows):
+        earlier = [h for h in earlier if h.non_accrual]
+    return _mark(earlier, rate, pik)
+
+
+def history(current: Portfolio, prior: Portfolio, company: str) -> dict[int, dict]:
+    """For each of a company's term loan lines: last quarter, and who else holds it.
+
+    Keyed by the id() of the holding.
+    """
+    found = {}
+    held = {h.cik for _, h in prior.companies.get(company, [])}
+    filed = {h.cik for h in prior.holdings}
+    for cik in {h.cik for _, h in current.companies.get(company, [])}:
+        for name, rows, earlier, others in current.comparisons(prior, cik):
+            if name != company:
+                continue
+            if earlier:
+                was = {"mark": _mark(earlier),
+                       "non_accrual": any(h.non_accrual for h in earlier)}
+            elif cik not in filed:
+                was = "unknown: no filing from this fund in last quarter's data"
+            elif cik in held:
+                was = "fund held this company, but no term loan on the same terms"
+            else:
+                was = "fund did not list this company"
+            lenders = sorted({h.filer for h, *_ in others})
+            for h in rows:
+                found[id(h)] = {"previous_quarter": was, "same_loan_lenders": len(lenders),
+                                "same_loan_as": lenders[:10]}
     return found
 
 
@@ -261,6 +299,7 @@ def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
             "company": extract_borrower(first.label) or company,
             "label_as_filed": first.label, "reasons": reasons,
             "mark": value, "prior_mark": old, "change": change,
+            "in_prior_quarter": bool(earlier),
             "fair_value": sum(h.fair_value for h in rows),
             "non_accrual_value_to_cost": _to_cost(stopped),
             "lien": lien_as_stated(first.label),
@@ -268,8 +307,10 @@ def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
             "gap_to_peers": gap,
             "peers": [{"lender": h.filer, "manager": manager(h.filer), "mark": v,
                        "match": how, "filing_url": h.filing_url,
-                       "filing_check": current.checks[h.accession].status}
-                      for h, v, how in others],
+                       "filing_check": current.checks[h.accession].status,
+                      "non_accrual": any(lot.non_accrual for lot in lots),
+                      "prior_mark": _earlier_mark(lots, was, _rate(rows), pik_of(first))}
+                      for h, v, how, lots, was in others],
             "non_accrual_footnote": next((h.non_accrual for h in rows if h.non_accrual), None),
             "filing_url": first.filing_url,
             "prior_filing_url": earlier[0].filing_url if earlier else None})

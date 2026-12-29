@@ -58,12 +58,14 @@ def build_tools(portfolio: Portfolio, prior: Portfolio | None = None) -> list:
 
     @beta_tool
     def company_holdings(company_key: str) -> str:
-        """List every lender's positions in one company.
+        """List every lender's positions in one company. For term loans, it also gives \
+each line's mark last quarter and the other lenders holding the same loan, when a prior \
+quarter is loaded.
 
         Args:
             company_key: A company_key returned by find_company.
         """
-        return json.dumps(portfolio.company_holdings(company_key))
+        return json.dumps(portfolio.company_holdings(company_key, prior))
 
     @beta_tool
     def find_fund(query: str) -> str:

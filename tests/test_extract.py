@@ -55,6 +55,19 @@ class ExtractTest(unittest.TestCase):
         self.assertEqual(extract(page + heading + table, "2026-09-30")[0]["acquired"], "2024-02")
 
 
+    def test_a_footnote_saying_non_accrual_is_tied_to_its_position(self):
+        page = (context("c1", "Acme LLC") + context("c2", "Beta LLC")
+                + '<table><tr><td><ix:nonFraction id="f1" contextRef="c1" '
+                  'name="us-gaap:InvestmentOwnedAtFairValue">1</ix:nonFraction></td></tr>'
+                  '<tr><td><ix:nonFraction id="f2" contextRef="c2" '
+                  'name="us-gaap:InvestmentOwnedAtFairValue">1</ix:nonFraction></td></tr></table>'
+                + '<ix:footnote id="n1" continuedAt="n2">(8) Loan was on </ix:footnote>'
+                  '<ix:continuation id="n2">non-accrual status.</ix:continuation>'
+                  '<ix:relationship fromRefs="f1" toRefs="n1"/>')
+        found = {r["label"]: r["non_accrual"] for r in extract(page, "2026-09-30")}
+        self.assertEqual(found, {"Acme LLC": "Loan was on non-accrual status.", "Beta LLC": None})
+
+
 class DetailsTest(unittest.TestCase):
     def test_a_cut_off_label_matches_only_when_the_answers_agree(self):
         stem = "Acme LLC " + "very long description " * 12

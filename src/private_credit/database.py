@@ -1,15 +1,17 @@
 """Build the database the tools read, and read it back.
 
     PYTHONPATH=src uv run python -m private_credit.database \
-        data/raw/2026_08_bdc.zip data/raw/2026_11_bdc.zip
+        data/raw/*.zip
 
-Lists the oldest data set first. The database is rebuilt from scratch every time
-and is never edited by hand. See docs/database_design.md.
+Positions are grouped by the calendar quarter their filing's period ends in,
+whichever data set they came from. The database is rebuilt from scratch every
+time and is never edited by hand. See docs/database_design.md.
 """
 
 import subprocess
 import sys
-from datetime import datetime
+from collections import defaultdict
+from datetime import date, datetime
 from functools import cached_property
 from pathlib import Path
 
@@ -25,8 +27,10 @@ from private_credit.review import (_NOT_A_TERM_LOAN, _loans, _mark, _peer_index,
 
 PATH = Path("data/private_credit.duckdb")
 
-# `source` is the data set a row came from, which stands for the quarter: funds'
-# own period ends differ, so a date would split one quarter into several.
+QUARTERS = 8  # how far back to keep
+
+# `source` is the calendar quarter, such as 2026Q3. Funds' own period ends differ,
+# so a date would split one quarter into several.
 SCHEMAS = {
     "filings": {
         "source": pl.String, "accession": pl.String, "cik": pl.String, "fund": pl.String,
@@ -153,6 +157,35 @@ def build(path: Path, quarters: list[tuple]) -> None:
     unfinished.replace(path)  # a failed build leaves the old database in place
 
 
+def quarter_of(day: date) -> str:
+    return f"{day.year}Q{(day.month - 1) // 3 + 1}"
+
+
+def by_quarter(portfolios: list[Portfolio], keep: int = QUARTERS) -> list[tuple[str, Portfolio]]:
+    """Regroup several data sets into calendar quarters, oldest first.
+
+    A fund has one filing per quarter: the latest filed, so an amendment replaces
+    the original, unless it restates only a small part of the positions.
+    """
+    filings, totals = defaultdict(list), {}
+    for portfolio in portfolios:
+        rows = defaultdict(list)
+        for h in portfolio.holdings:
+            rows[h.accession].append(h)
+        filings.update(rows)  # a filing repeated in a later data set counts once
+        totals |= {a: c.reported for a, c in portfolio.checks.items()}
+    versions = defaultdict(list)
+    for rows in filings.values():
+        versions[quarter_of(rows[0].period), rows[0].cik].append(rows)
+    quarters = defaultdict(list)
+    for (quarter, _), found in versions.items():
+        most = max(map(len, found))
+        full = [rows for rows in found if len(rows) >= most / 2]
+        quarters[quarter] += max(full, key=lambda rows: (rows[0].filed, rows[0].accession))
+    return [(quarter, Portfolio(quarters[quarter], totals))
+            for quarter in sorted(quarters)[-keep:]]
+
+
 def _records(connection, query: str, *values) -> list[dict]:
     result = connection.execute(query, list(values))
     columns = [c[0] for c in result.description]
@@ -193,14 +226,15 @@ class Stored(Portfolio):
 
     @cached_property
     def _stakes(self) -> dict[int, list[Holding]]:
-        """Each stake's lots, across every quarter in the database."""
+        """This quarter's stakes and their lots."""
         with duckdb.connect(str(self.path), read_only=True) as connection:
-            rows = _records(connection, """
-                select * from positions join filings using (source, accession)
-                where stake_id is not null order by position_id""")
+            stake_ids = {p["position_id"]: p["stake_id"] for p in _records(
+                connection, "select position_id, stake_id from positions "
+                "where source = ? and stake_id is not null", self.source)}
         found = {}
-        for row in rows:
-            found.setdefault(row["stake_id"], []).append(self._holding(row, row))
+        for p, h in zip(self._positions, self.holdings):
+            if p["position_id"] in stake_ids:
+                found.setdefault(stake_ids[p["position_id"]], []).append(h)
         return found
 
     def comparisons(self, prior: "Stored", cik: str) -> list[tuple]:
@@ -208,14 +242,18 @@ class Stored(Portfolio):
             stakes = _records(connection, "select * from stakes where source = ? and cik = ? "
                               "order by stake_id", self.source, cik)
             matches = _records(connection, """
-                select m.* from matches m join stakes s using (stake_id)
+                select m.*, p.previous_stake_id as peer_previous
+                from matches m join stakes s using (stake_id)
+                join stakes p on p.stake_id = m.peer_stake_id
                 where s.source = ? and s.cik = ? order by m.rowid""", self.source, cik)
         peers = {}
         for m in matches:
+            lots = self._stakes[m["peer_stake_id"]]
             peers.setdefault(m["stake_id"], []).append(
-                (self._stakes[m["peer_stake_id"]][0], m["peer_mark"], m["reason"]))
+                (lots[0], m["peer_mark"], m["reason"], lots,
+                 prior._stakes.get(m["peer_previous"], [])))
         return [(s["company_key"], self._stakes[s["stake_id"]],
-                 self._stakes.get(s["previous_stake_id"], []), peers.get(s["stake_id"], []))
+                 prior._stakes.get(s["previous_stake_id"], []), peers.get(s["stake_id"], []))
                 for s in stakes]
 
 
@@ -230,15 +268,16 @@ def open_quarters(path: Path = PATH) -> tuple[Stored, Stored]:
 
 
 def main() -> None:
-    quarters = []
+    portfolios, records = [], []
     for zip_path in sys.argv[1:]:
         print(f"Loading {zip_path}...", flush=True)
-        extracted = extracted_path(zip_path)
-        details = (Details(pl.read_parquet(extracted).iter_rows(named=True))
-                   if extracted.exists() else _NoDetails())
-        quarters.append((Path(zip_path).stem, Portfolio.load(zip_path), details))
+        portfolios.append(Portfolio.load(zip_path))
+        if extracted_path(zip_path).exists():
+            records += pl.read_parquet(extracted_path(zip_path)).iter_rows(named=True)
+    details = Details(records) if records else _NoDetails()
+    quarters = [(name, portfolio, details) for name, portfolio in by_quarter(portfolios)]
     if len(quarters) < 2:
-        sys.exit("Give at least two data sets, oldest first.")
+        sys.exit("Give data sets covering at least two quarters.")
     build(PATH, quarters)
     with duckdb.connect(str(PATH), read_only=True) as connection:
         for name in SCHEMAS:

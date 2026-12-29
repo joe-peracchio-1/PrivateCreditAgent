@@ -72,12 +72,13 @@ are shares in a pool of loans, not a loan.
 ## Database
 
 The tools read one local database, built from the data sets and the filing
-details. It is not committed. Rebuild it after changing a loading or matching
-rule. List the oldest data set first.
+details, and holds the last eight quarters. It is not committed. Rebuild it after
+changing a loading or matching rule. Non-accrual footnotes come from the data
+set and from the filing pages, because data sets before mid-2026 carry very few. Give it every data set: quarterly ones for
+2025 and earlier, monthly ones since, all from SEC's BDC data sets page.
 
 ```bash
-PYTHONPATH=src uv run python -m private_credit.database \
-    data/raw/2026_08_bdc.zip data/raw/2026_11_bdc.zip
+PYTHONPATH=src uv run python -m private_credit.database data/raw/*.zip
 ```
 
 The tables are described in `docs/database_design.md`.
@@ -163,6 +164,11 @@ there are none) and `worth_a_look` (would you ask about it?) with yes, no or uns
 
 ## Known limits
 
+- Subtotal and heading rows in filings before mid-2025 are often loaded as
+  holdings, so about two thirds of the December 2024 and March 2025 filings do
+  not add up. These rows have no principal, so they get no mark.
+- Lookups and the review compare the latest quarter with the one before. The
+  older quarters are in the database but no tool reads them yet.
 - One company can be split under two names (for example "Hilb Group" and
   "Hilb Group THG Acquisition").
 - Do not trust a filing's sum unless `reconcile` shows that it matches.
