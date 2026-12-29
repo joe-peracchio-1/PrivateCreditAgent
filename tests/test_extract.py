@@ -1,0 +1,58 @@
+import unittest
+
+from private_credit.extract import Details, extract, row_key
+
+
+def context(name, label, instant="2026-09-30"):
+    return (f'<xbrli:context id="{name}"><xbrli:entity><xbrli:segment>'
+            f'<xbrldi:typedMember dimension="us-gaap:InvestmentIdentifierAxis">'
+            f'<a:domain>{label}</a:domain></xbrldi:typedMember></xbrli:segment></xbrli:entity>'
+            f'<xbrli:period><xbrli:instant>{instant}</xbrli:instant></xbrli:period>'
+            f'</xbrli:context>')
+
+
+def row(context_name, *cells):
+    value = (f'<ix:nonFraction name="us-gaap:InvestmentOwnedAtFairValue" '
+             f'contextRef="{context_name}">10</ix:nonFraction>')
+    return "<tr>" + "".join(f"<td><span>{c}</span></td>" for c in cells) + f"<td>{value}</td></tr>"
+
+
+class ExtractTest(unittest.TestCase):
+    def test_reads_maturity_and_kind_from_the_tagged_row(self):
+        page = (context("c1", "Acme LLC 1") + context("c2", "Acme LLC 2")
+                + context("old", "Acme LLC 1", "2025-12-31")
+                + "<table>" + row("c1", "Acme LLC", "Revolver 1L 03/25", "3/5/2032")
+                + row("c2", "Acme LLC", "TL 1L 03/25", "03/32")
+                + row("old", "Acme LLC", "TL", "1/2040") + "</table>")
+        found = {r["label"]: r for r in extract(page, "2026-09-30")}
+        self.assertEqual((found["Acme LLC 1"]["maturity"], found["Acme LLC 1"]["kind"]),
+                         ("2032-03", "revolver"))
+        self.assertEqual((found["Acme LLC 2"]["maturity"], found["Acme LLC 2"]["kind"]),
+                         ("2032-03", None))
+
+    def test_key_ignores_the_dashes_and_quotes_the_data_set_drops(self):
+        self.assertEqual(row_key("'Debt \u2013217.3% United States'"),
+                         row_key("Debt  217.3% United States"))
+
+    def test_a_purchase_date_alone_is_not_a_maturity(self):
+        page = context("c1", "Acme LLC") + "<table>" + row("c1", "Acme LLC", "04/2023") + "</table>"
+        self.assertIsNone(extract(page, "2026-09-30")[0]["maturity"])
+
+
+class DetailsTest(unittest.TestCase):
+    def test_a_cut_off_label_matches_only_when_the_answers_agree(self):
+        stem = "Acme LLC " + "very long description " * 12
+
+        def record(end, maturity):
+            return {"accession": "a", "key": row_key(stem + end), "maturity": maturity,
+                    "kind": None}
+
+        one = Details([record("Term Loan", "2030-01")])
+        self.assertEqual(one.get("a", stem)["maturity"], "2030-01")
+        two = Details([record("Term Loan", "2030-01"), record("Revolver", "2031-01")])
+        self.assertIsNone(two.get("a", stem))
+        self.assertIsNone(one.get("a", "Acme LLC"))
+
+
+if __name__ == "__main__":
+    unittest.main()

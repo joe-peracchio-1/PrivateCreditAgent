@@ -50,6 +50,22 @@ About two thirds of filings match within 1% (August: 108 of 164, November: 112 o
 161). The loader drops two kinds of repeat: affiliate schedule lines that state a
 value with no cost or principal, and stray lines that name only an issuer.
 
+## Details from the filings
+
+The data set leaves out much of what a filing's tables print, such as maturity and
+whether a line is a revolver. These two steps read it from the filing pages:
+
+```bash
+PYTHONPATH=src uv run --env-file .env python -m private_credit.filings data/raw/2026_11_bdc.zip
+PYTHONPATH=src uv run python -m private_credit.extract data/raw/2026_11_bdc.zip
+```
+
+The first saves each page, compressed, under `data/filings/`. SEC asks automated
+clients to give a contact, so set `EDGAR_CONTACT_EMAIL` in `.env`; it is sent only
+to www.sec.gov. The second writes `data/extracted/`. Once extraction is settled the
+pages can be deleted and fetched again if needed. The review does not use these
+details yet.
+
 ## Agent
 
 `agent.py` answers questions with Claude, using the lookups in `portfolio.py`.
@@ -111,11 +127,23 @@ both quarters, at most two per fund:
 
 ```bash
 PYTHONPATH=src uv run python -m private_credit.flag_sample \
-    data/raw/2026_11_bdc.zip data/raw/2026_08_bdc.zip evaluation/flag_sample.csv
+    data/raw/2026_11_bdc.zip data/raw/2026_08_bdc.zip evaluation/flag_sample_2.csv \
+    evaluation/flag_sample.csv
+```
+
+Loans in any sample named after the new file are left out, so that fixes are not
+measured on the rows they were made from.
+
+Label the sample in the app, which saves each answer back to the CSV:
+
+```bash
+uv run marimo run apps/label_flags.py
+# opens flag_sample_2.csv; another one: add  -- --file evaluation/flag_sample.csv
 ```
 
 For each row, fill in `numbers_right` (do the filings show these figures for one
-loan?) and `worth_a_look` (would you ask about it?) with yes, no or unsure.
+loan?), `comparison_right` (are the other lenders' marks on the same loan? blank if
+there are none) and `worth_a_look` (would you ask about it?) with yes, no or unsure.
 
 ## Known limits
 
