@@ -25,6 +25,8 @@ _MANAGERS = {"GOLDMAN": ("GOLDMAN", "PHILLIP STREET", "WEST BAY"),
 # All-in rates further apart than this suggest a different base rate, so another
 # currency, where fair value per principal also moves with the exchange rate.
 RATE_GAP = 0.0075
+# Benchmarks and signs of a loan whose amount owed is not in dollars.
+_FOREIGN = re.compile(r"sonia|euribor|saron|\bE\s?\+|\bstibor|\bnibor|[£€]|\b(GBP|EUR|CHF)\b", re.I)
 # A PIK rate written into a label, before or after the word.
 _PIK_IN_LABEL = re.compile(r"(\d+(?:\.\d+)?)\s?%\s*PIK|\bPIK\s+(\d+(?:\.\d+)?)\s?%", re.I)
 # Places in the repayment line behind ordinary first lien, most specific first.
@@ -72,11 +74,17 @@ def funded(h: Holding) -> bool:
     """Whether fair value per principal says something about price.
 
     Undrawn commitments and foreign-currency principal make cost and principal
-    differ widely. This also leaves out loans bought at a deep discount.
+    differ widely. This also leaves out loans bought at a deep discount, and lines
+    valued at over one and a half times what is owed, which are filing errors or
+    foreign currency. A cost well above what is owed is what a written-down loan
+    looks like, so it is priced unless its value is above what is owed too.
     """
-    if not h.principal or h.principal <= 0 or h.fair_value < 0:
+    if not h.principal or h.principal <= 0 or not 0 <= h.fair_value <= 1.5 * h.principal:
         return False
-    return h.cost is None or 0.9 <= h.cost / h.principal <= 1.1
+    if h.cost is None or 0.9 <= h.cost / h.principal <= 1.1:
+        return True
+    return (h.cost > h.principal and h.fair_value <= h.principal
+            and not _FOREIGN.search(h.label))
 
 
 def _loans(portfolio: Portfolio) -> dict[tuple, list[Holding]]:
@@ -127,10 +135,18 @@ def _mark(rows: list[Holding], rate: float | None = None,
           pik: float | None = None) -> float | None:
     """Price of the funded lots in one currency, judged by closeness of rate."""
     rate = rate or _rate(rows)
-    rows = [h for h in rows if funded(h)
-            and not (rate and h.rate and _other_rate(h, rate, pik))]
+    ours = [h for h in rows if not (rate and h.rate and _other_rate(h, rate, pik))]
+    rows = [h for h in ours if funded(h)]
     if not rows:
         return None
+    # On a stopped loan, a small side line must not stand for one that could not
+    # be priced. Lines valued above what is owed are left out: they are mostly
+    # other currencies, as are many on healthy loans.
+    if any(h.non_accrual for h in ours):
+        owed = sum(h.principal for h in ours
+                   if h.principal and h.principal > 0 and h.fair_value <= h.principal)
+        if sum(h.principal for h in rows) < 0.5 * owed:
+            return None
     return round(100 * sum(h.fair_value for h in rows) / sum(h.principal for h in rows), 2)
 
 
@@ -361,7 +377,7 @@ def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
         if not reasons:
             continue
         flags.append({
-            "company": extract_borrower(first.label) or company,
+            "company": extract_borrower(first.label) or company, "company_key": company,
             "label_as_filed": first.label, "reasons": reasons,
             "mark": value, "prior_mark": old, "change": change,
             "in_prior_quarter": bool(earlier),
@@ -370,7 +386,7 @@ def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
             "lien": lien_as_stated(first.label),
             "pieces": _pieces([p for p in current.companies[company] if p[1].cik == cik], rows), "spread": spread, "maturity_month": month, "peer_median": peer_median, "peer_managers": managers,
             "gap_to_peers": gap,
-            "peers": [{"lender": h.filer, "manager": manager(h.filer), "mark": v,
+            "peers": [{"lender": h.filer, "cik": h.cik, "label_as_filed": h.label, "manager": manager(h.filer), "mark": v,
                        "match": how, "filing_url": h.filing_url,
                        "filing_check": current.checks[h.accession].status,
                       "non_accrual": any(lot.non_accrual for lot in lots),

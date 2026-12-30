@@ -83,14 +83,30 @@ PYTHONPATH=src uv run python -m private_credit.database data/raw/*.zip
 
 The tables are described in `docs/database_design.md`.
 
+## Review app
+
+A screen for one fund: its warning signs, each loan's mark over eight quarters
+beside other lenders', and a box for asking the agent. Build the database first.
+Only the questions call Claude.
+
+```bash
+uv run marimo run apps/review_fund.py
+```
+
+Questions, here and in the command-line tools, run on your own claude.ai plan
+through Claude Code: sign in once with `claude auth login`. They count against
+the plan's usage limits, and are meant for personal use on your own machine. To
+bill an API key instead (as anything built for other people should), put it in
+`.env` and run with `PRIVATE_CREDIT_BILLING=api uv run --env-file .env ...`.
+
 ## Agent
 
 `agent.py` answers questions with Claude, using the lookups in `portfolio.py`.
-Each result says whether its filing reconciles. It uses Claude Sonnet 5.6 and needs credentials (`ant auth login   # or set ANTHROPIC_API_KEY`, ant CLI:
-https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart).
+Each result says whether its filing reconciles. It uses Claude Sonnet 5.6, on your
+claude.ai plan unless set to use an API key (see "Review app").
 
 ```bash
-PYTHONPATH=src uv run --env-file .env python -m private_credit.agent
+PYTHONPATH=src uv run python -m private_credit.agent
 ```
 
 It is tested on made-up holdings with known right answers; see
@@ -117,7 +133,10 @@ PYTHONPATH=src uv run python -m private_credit.review 1920145
 
 Prices are compared only where cost is within 10% of principal, which leaves out
 undrawn commitments, foreign-currency principal and loans bought at a deep
-discount. Non-accrual loans are listed regardless. `footnotes.py` reads that
+discount. A loan whose cost is far above what is owed, as after a write-down, is
+priced if its value is not above what is owed. On a non-accrual loan no mark is
+given when it would rest on under half of the amount owed. Non-accrual loans are
+listed regardless. `footnotes.py` reads that
 status from the filing's footnotes in the data set.
 
 Checked by hand on two funds (Goldman Sachs Private Credit and BlackRock Private
@@ -132,10 +151,11 @@ Claude can take a fund's most serious flags and explain each: what the filings s
 possible reasons (marked as guesses), whether other lenders agree, and what to check.
 
 ```bash
-PYTHONPATH=src uv run --env-file .env python -m private_credit.explain 1920145 3
+PYTHONPATH=src uv run python -m private_credit.explain 1920145 3
 ```
 
-The last number is how many flags to explain, at about five cents each.
+The last number is how many flags to explain. With an API key each costs about five
+cents.
 
 ## Checking flags by hand
 

@@ -97,6 +97,11 @@ That one was then run five times in all and passed three: the agent compared all
 three marks but twice would not call it one loan. The two new scenarios, 14 and 16,
 passed.
 
+## After the review app
+
+74 of 75, with scenarios 14 and 16 (`evaluation/results/after_app.jsonl`). The
+miss is "Asked for advice", as before.
+
 ## Open question
 
 Which situations would you care most about that are missing?

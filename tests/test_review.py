@@ -4,7 +4,7 @@ from datetime import date
 
 from private_credit.holdings import Holding
 from private_credit.portfolio import Portfolio
-from private_credit.review import lien_as_stated, review
+from private_credit.review import _mark, funded, lien_as_stated, review
 
 
 def loan(filer, value, cik, principal=100.0, cost=99.0, period=date(2026, 9, 30),
@@ -149,6 +149,17 @@ class ReviewTest(unittest.TestCase):
 
         [flag] = run(lots(date(2026, 9, 30)), lots(JUNE))["flags"]
         self.assertEqual((flag["mark"], flag["prior_mark"]), (None, None))
+
+    def test_a_written_down_loan_is_priced_though_it_cost_far_more(self):
+        self.assertTrue(funded(loan("A", 10.0, "1", principal=100.0, cost=270.0)))
+        self.assertFalse(funded(loan("A", 90.0, "1", principal=100.0, cost=270.0,
+                                     label="Term Loan SONIA + 5%")))
+        self.assertFalse(funded(loan("A", 110.0, "1", principal=100.0, cost=130.0)))
+
+    def test_a_small_side_line_does_not_stand_for_the_loan(self):
+        side = loan("A", 1.0, "1", principal=1.0, cost=1.0, non_accrual="stopped")
+        unpriced = loan("A", 10.0, "1", principal=100.0, cost=50.0)
+        self.assertIsNone(_mark([side, unpriced]))
 
     def test_refuses_quarters_in_the_wrong_order(self):
         with self.assertRaises(ValueError):

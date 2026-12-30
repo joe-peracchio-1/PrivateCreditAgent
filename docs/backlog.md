@@ -19,6 +19,8 @@ What is known to be missing or unproven. Remove a line when it is done.
 
 ## Data quality
 
+- [ ] Some filing lines state a value far above the amount owed (MerchantWise,
+      June 2026). They now get no mark; the cause is not diagnosed.
 - [ ] Subtotal and heading rows before mid-2025 make many filings not add up.
 - [ ] Purchase dates (`acquired`) are not checked against filings or used.
 - [ ] Loans bought far below the amount owed get no mark.
@@ -37,3 +39,9 @@ What is known to be missing or unproven. Remove a line when it is done.
 - [ ] Which managers mark a falling loan down first.
 - [ ] Wider economic data alongside industry trends.
 - [ ] Let others use the database.
+
+## Reading filings
+
+- [ ] Give the agent a read-only tool that searches a saved filing and returns
+      passages and footnote definitions. By hand this settled a suspected
+      restructuring, unfunded commitments and which subsidiaries are combined.

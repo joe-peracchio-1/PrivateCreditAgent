@@ -1,6 +1,6 @@
 """Have Claude explain the most serious flags from a fund review.
 
-    PYTHONPATH=src uv run --env-file .env python -m private_credit.explain CIK [how_many]
+    PYTHONPATH=src uv run python -m private_credit.explain CIK [how_many]
 
 Each explanation costs a few cents.
 """
@@ -8,7 +8,7 @@ Each explanation costs a few cents.
 import json
 import sys
 
-from private_credit.agent import ask, build_tools
+from private_credit.agent import ask, build_tools, connect
 from private_credit.database import open_quarters
 from private_credit.review import review
 
@@ -49,13 +49,13 @@ def main() -> None:
         sys.exit(result["error"])
     flags = result["flags"][: int(rest[0]) if rest else 3]
     print(f"{result['name']}: {len(result['flags'])} flags, explaining {len(flags)}.")
-    tools, client = build_tools(current, prior), anthropic.Anthropic()
+    tools, client = build_tools(current, prior), connect()
     for flag in flags:
         print(f"\n=== {flag['company']}: {', '.join(flag['reasons'])}")
         try:
             print(ask(client, tools, [{"role": "user", "content": request(result, flag)}]))
-        except anthropic.APIError as error:
-            print(f"API error: {error}")
+        except (anthropic.APIError, RuntimeError) as error:
+            print(f"Error: {error}")
 
 
 if __name__ == "__main__":

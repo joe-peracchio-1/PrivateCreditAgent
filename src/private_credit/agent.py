@@ -2,11 +2,13 @@
 
     PYTHONPATH=src uv run python -m private_credit.agent [model]
 
-It reads the database that private_credit.database builds. Add --env-file .env
-after "uv run" if the API key is kept there.
+It reads the database that private_credit.database builds. Questions run on your
+claude.ai plan (see plan.py). To use an API key instead, set
+PRIVATE_CREDIT_BILLING=api and add --env-file .env after "uv run".
 """
 
 import json
+import os
 import sys
 
 from private_credit.database import open_quarters
@@ -129,20 +131,53 @@ def cost(usage, model: str) -> float:
     return sum(n * price for n, price in zip(tokens, prices)) / 1_000_000
 
 
-def ask(client, tools: list, messages: list, model: str = MODEL) -> str:
-    """Run one question to completion and record the exchange in messages."""
+def connect():
+    """An API client if API billing is asked for, otherwise None: use the plan."""
+    if os.environ.get("PRIVATE_CREDIT_BILLING") != "api":
+        return None
+    import anthropic
+
+    return anthropic.Anthropic()
+
+
+def _ask_on_plan(tools: list, messages: list, model: str, used: dict | None) -> str:
+    from private_credit import plan
+
+    lookups = []
+    result = plan.run(plan.as_prompt(messages), SYSTEM, model, tools, lookups=lookups)
+    if used is not None:
+        used.update(lookups=lookups, cost=result.total_cost_usd or 0.0, on_plan=True)
+    if result.stop_reason not in (None, "end_turn"):
+        messages.pop()
+        return f"No answer (stopped: {result.stop_reason})."
+    messages.append({"role": "assistant", "content": result.result})
+    return result.result
+
+
+def ask(client, tools: list, messages: list, model: str = MODEL,
+        used: dict | None = None) -> str:
+    """Run one question to completion and record the exchange in messages.
+
+    If used is given, the lookups made and the dollar cost are put in it.
+    A client of None means the question runs on the claude.ai plan.
+    """
+    if client is None:
+        return _ask_on_plan(tools, messages, model, used)
     runner = client.beta.messages.tool_runner(
         model=model, max_tokens=16000, system=SYSTEM, tools=tools, messages=list(messages),
         output_config={"effort": "medium"}, max_iterations=12,
         cache_control={"type": "ephemeral"},
         betas=["server-side-fallback-2026-07-01"], fallbacks="default",
     )
-    message, spent = None, 0.0
+    message, spent, lookups = None, 0.0, []
     for message in runner:
         spent += cost(message.usage, model)
         for block in message.content:
             if block.type == "tool_use":
-                print(f"  [{block.name} {json.dumps(block.input)}]")
+                lookups.append(f"{block.name} {json.dumps(block.input)}")
+                print(f"  [{lookups[-1]}]")
+    if used is not None:
+        used.update(lookups=lookups, cost=spent)
     if message is None or message.stop_reason != "end_turn":
         messages.pop()  # keep the history valid for the next question
         return f"No answer (stopped: {message and message.stop_reason})."
@@ -158,16 +193,16 @@ def main() -> None:
 
     print("Loading holdings...")
     tools = build_tools(*open_quarters())
-    client = anthropic.Anthropic()
+    client = connect()
     model = sys.argv[1] if len(sys.argv) > 1 else MODEL
     messages = []
     while question := input("\nQuestion (blank to quit): ").strip():
         messages.append({"role": "user", "content": question})
         try:
             print("\n" + ask(client, tools, messages, model))
-        except anthropic.APIError as error:
+        except (anthropic.APIError, RuntimeError) as error:
             messages.pop()
-            print(f"API error: {error}")
+            print(f"Error: {error}")
 
 
 if __name__ == "__main__":
