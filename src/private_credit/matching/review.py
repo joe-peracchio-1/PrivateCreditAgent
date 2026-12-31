@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sys
 from collections import defaultdict
+from collections.abc import Iterator
 from statistics import median
 from typing import TYPE_CHECKING
 
@@ -26,7 +27,7 @@ DROP = 3.0  # fall in mark since the prior quarter, in points per 100 of princip
 GAP = 5.0  # distance from the median of other managers' marks, in points
 
 
-def _manager_median(others: list[tuple]) -> tuple[float | None, int]:
+def manager_median(others: list[tuple]) -> tuple[float | None, int]:
     """Median across managers, so one manager's many funds count once."""
     marks = defaultdict(list)
     for h, value, *_ in others:
@@ -109,13 +110,10 @@ def history(current: Portfolio, prior: Portfolio, company: str) -> dict[int, dic
     return found
 
 
-def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
-    """Loans newly or still on non-accrual, marked down, or marked unlike other managers."""
-    flags, loans, compared, peered = [], 0, 0, 0
+def screen(current: Portfolio, prior: Portfolio, cik: str) -> Iterator[dict]:
+    """Every loan of one fund that can be judged, with the reasons to flag it, if any."""
     for company, rows, earlier, others in current.comparisons(prior, cik):
         first = rows[0]
-        spread = round(first.spread, 4) if first.spread else None
-        month = first.maturity[:7] if first.maturity else None
         if earlier and earlier[0].period >= first.period:
             raise ValueError("prior data set is not from an earlier quarter")
         # A loan's accruing lots must not stand in for the ones on non-accrual.
@@ -128,11 +126,8 @@ def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
             old = None  # nothing to set an earlier mark against
         if value is None and not non_accrual:
             continue
-        loans += 1
-        compared += old is not None
-        peered += bool(others)
         change = round(value - old, 2) if value is not None and old is not None else None
-        peer_median, managers = _manager_median(others)
+        peer_median, managers = manager_median(others)
         gap = None
         if value is not None and peer_median is not None:
             gap = round(value - peer_median, 2)
@@ -151,27 +146,54 @@ def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
             reasons.append("mark fell")
         if gap is not None and abs(gap) > GAP:
             reasons.append("marked unlike other managers")
-        if not reasons:
+        yield {
+            "company": company,
+            "rows": rows,
+            "earlier": earlier,
+            "others": others,
+            "stopped": stopped,
+            "mark": value,
+            "prior_mark": old,
+            "change": change,
+            "peer_median": peer_median,
+            "peer_managers": managers,
+            "gap": gap,
+            "reasons": reasons,
+        }
+
+
+def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
+    """Loans newly or still on non-accrual, marked down, or marked unlike other managers."""
+    flags, loans, compared, peered = [], 0, 0, 0
+    for loan in screen(current, prior, cik):
+        company, rows, earlier, others = (loan[k] for k in ("company", "rows", "earlier", "others"))
+        loans += 1
+        compared += loan["prior_mark"] is not None
+        peered += bool(others)
+        if not loan["reasons"]:
             continue
+        first = rows[0]
+        spread = round(first.spread, 4) if first.spread else None
+        month = first.maturity[:7] if first.maturity else None
         flags.append(
             {
                 "company": extract_borrower(first.label) or company,
                 "company_key": company,
                 "label_as_filed": first.label,
-                "reasons": reasons,
-                "mark": value,
-                "prior_mark": old,
-                "change": change,
+                "reasons": loan["reasons"],
+                "mark": loan["mark"],
+                "prior_mark": loan["prior_mark"],
+                "change": loan["change"],
                 "in_prior_quarter": bool(earlier),
                 "fair_value": sum(h.fair_value for h in rows),
-                "non_accrual_value_to_cost": _to_cost(stopped),
+                "non_accrual_value_to_cost": _to_cost(loan["stopped"]),
                 "lien": lien_as_stated(first.label),
                 "pieces": _pieces([p for p in current.companies[company] if p[1].cik == cik], rows),
                 "spread": spread,
                 "maturity_month": month,
-                "peer_median": peer_median,
-                "peer_managers": managers,
-                "gap_to_peers": gap,
+                "peer_median": loan["peer_median"],
+                "peer_managers": loan["peer_managers"],
+                "gap_to_peers": loan["gap"],
                 "peers": [
                     {
                         "lender": h.filer,
