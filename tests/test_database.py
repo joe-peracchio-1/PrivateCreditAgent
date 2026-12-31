@@ -111,6 +111,35 @@ class DatabaseTest(unittest.TestCase):
             [gone] = current.find_company("acme")["only_in_earlier_quarters"]
         self.assertEqual((gone["name"], gone["last_listed"]), ("Acme, LLC", "2026Q2"))
 
+    def test_a_mark_above_other_managers_is_flagged_sooner_than_one_below(self):
+        def lender(cik, filer, value, label="Acme, LLC, First Lien Term Loan"):
+            day = date(2026, 9, 30)
+            return Holding(
+                cik,
+                filer,
+                f"a{cik}",
+                "10-Q",
+                day,
+                day,
+                label,
+                value,
+                100.0,
+                100.0,
+                0.05,
+                None,
+                None,
+                "2029-06-30",
+                "url",
+            )
+
+        def flagged(mine, theirs, label="Acme, LLC, First Lien Term Loan"):
+            holdings = [lender("1", "Alpha", mine), lender("2", "Beta", theirs, label)]
+            return bool(review(Portfolio(holdings, {}), Portfolio([], {}), "1")["flags"])
+
+        self.assertEqual(
+            [flagged(99.0, 95.0), flagged(95.0, 99.0), flagged(93.0, 99.0)], [True, False, True]
+        )
+
     def test_units_and_missing_terms_are_not_changes(self):
         def lots(spread, maturity):
             return [

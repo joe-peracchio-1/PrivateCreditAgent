@@ -15,7 +15,14 @@ from pathlib import Path
 import duckdb
 import polars as pl
 
-from private_credit.matching.review import DROP, GAP, manager_median, screen
+from private_credit.matching.review import (
+    DROP,
+    GAP_ABOVE,
+    GAP_BELOW,
+    LOW_REASON,
+    manager_median,
+    screen,
+)
 from private_credit.store.database import PATH, Stored
 
 HORIZONS = (1, 2, 4)  # quarters ahead
@@ -29,10 +36,11 @@ RESAMPLES = 500
 
 # Which loans of those screened each row of the report is about.
 SIGNALS: dict[str, pl.Expr] = {
-    "any flag": pl.col("flagged"),
+    # The price rule flags every loan that low, leaving none to compare with.
+    "any flag but price": pl.col("moved"),
     "mark fell": pl.col("change") < -DROP,
-    "below other managers": pl.col("gap") < -GAP,
-    "above other managers": pl.col("gap") > GAP,
+    "below other managers": pl.col("gap") < -GAP_BELOW,
+    "above other managers": pl.col("gap") > GAP_ABOVE,
 }
 
 
@@ -81,6 +89,8 @@ def observations(path: Path = PATH) -> pl.DataFrame:
                     "gap": loan["gap"],
                     "peer_median": loan["peer_median"],
                     "flagged": bool(loan["reasons"]),
+                    # Flagged for something other than how low the mark is.
+                    "moved": any(r != LOW_REASON for r in loan["reasons"]),
                     "non_accrual": on_non_accrual[stake],
                     # The borrower as a whole, at this fund.
                     "company_stopped": (quarter, cik, company) in stopped,
@@ -217,7 +227,7 @@ def catches(frame: pl.DataFrame) -> str:
         frame.filter(pl.col("non_accrual_2").is_not_null())
         .with_columns(cheap=(pl.col("mark") < CHEAP).fill_null(False))
         .group_by("quarter", "company")
-        .agg(pl.col("flagged", "cheap", "non_accrual_2").any())
+        .agg(pl.col("flagged", "moved", "cheap", "non_accrual_2").any())
     )
     bad = borrowers.filter("non_accrual_2").height
     rows = [
@@ -227,6 +237,7 @@ def catches(frame: pl.DataFrame) -> str:
     ]
     for name, rule in (
         ("any flag", pl.col("flagged")),
+        ("any flag but price", pl.col("moved")),
         (f"marked under {CHEAP:.0f}", pl.col("cheap")),
         ("either", pl.col("flagged") | pl.col("cheap")),
     ):
@@ -247,9 +258,9 @@ def who_moves(frame: pl.DataFrame) -> str:
         "|---|---|---|---|---|---|",
     ]
     for name, signal in (
-        ("below others", pl.col("gap") < -GAP),
+        ("below others", pl.col("gap") < -GAP_BELOW),
         ("close to others", pl.col("gap").abs() <= 1),
-        ("above others", pl.col("gap") > GAP),
+        ("above others", pl.col("gap") > GAP_ABOVE),
     ):
         for ahead in HORIZONS:
             both = frame.filter(
@@ -306,7 +317,7 @@ def report(frame: pl.DataFrame) -> str:
                 line(
                     label,
                     accruing.filter(pl.col("quarter").str.starts_with(year)),
-                    SIGNALS["any flag"],
+                    SIGNALS["any flag but price"],
                     "non_accrual_2",
                 )
                 for label, year in periods.items()

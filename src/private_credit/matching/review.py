@@ -24,7 +24,12 @@ if TYPE_CHECKING:
     from private_credit.store.portfolio import Portfolio
 
 DROP = 3.0  # fall in mark since the prior quarter, in points per 100 of principal
-GAP = 5.0  # distance from the median of other managers' marks, in points
+# Distance from the median of other managers' marks, in points. A mark above theirs
+# is the sharper warning (the fund tends to be late), so less is needed to flag it.
+GAP_ABOVE = 3.0
+GAP_BELOW = 5.0
+LOW = 80.0  # a mark this low deserves a look even if it has not moved
+LOW_REASON = f"marked under {LOW:.0f}"
 
 
 def manager_median(others: list[tuple]) -> tuple[float | None, int]:
@@ -144,7 +149,9 @@ def screen(current: Portfolio, prior: Portfolio, cik: str) -> Iterator[dict]:
             )
         if change is not None and change < -DROP:
             reasons.append("mark fell")
-        if gap is not None and abs(gap) > GAP:
+        if value is not None and value < LOW:
+            reasons.append(LOW_REASON)
+        if gap is not None and (gap > GAP_ABOVE or gap < -GAP_BELOW):
             reasons.append("marked unlike other managers")
         yield {
             "company": company,
@@ -163,7 +170,7 @@ def screen(current: Portfolio, prior: Portfolio, cik: str) -> Iterator[dict]:
 
 
 def review(current: Portfolio, prior: Portfolio, cik: str) -> dict:
-    """Loans newly or still on non-accrual, marked down, or marked unlike other managers."""
+    """Loans on non-accrual, marked down, marked low, or marked unlike other managers."""
     flags, loans, compared, peered = [], 0, 0, 0
     for loan in screen(current, prior, cik):
         company, rows, earlier, others = (loan[k] for k in ("company", "rows", "earlier", "others"))

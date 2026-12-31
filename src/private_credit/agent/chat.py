@@ -94,7 +94,7 @@ quarter is loaded.
     @beta_tool
     def fund_review(cik: str) -> str:
         """List one fund's loans with warning signs: on non-accrual, marked down since \
-the prior quarter, or marked unlike other managers. Revolvers, delayed draws and \
+the prior quarter, marked under 80, or marked unlike other managers. Revolvers, delayed draws and \
 equity are not screened for price.
 
         Args:

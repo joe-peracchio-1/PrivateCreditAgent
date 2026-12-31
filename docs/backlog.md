@@ -4,8 +4,8 @@ What is known to be missing or unproven. Remove a line when it is done.
 
 ## Proving the agent is useful
 
-- [ ] Act on the backtest (`evaluation/backtest.md`): try a price rule, and confirm cutoffs on quarters not used to pick them.
-- [ ] Rank "third out" tranches apart from other first lien loans.
+- [ ] Recheck the flag cutoffs (`evaluation/backtest.md`) on later quarters as
+      they arrive.
 - [ ] Grade the agent on real funds. So far it is tested on made-up, tidy data.
 - [ ] Add harder scenarios: messy names, missing due dates, conflicting terms.
 - [ ] Decide whether calling a non-accrual loan "a warning sign" counts as an
