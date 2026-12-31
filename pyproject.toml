@@ -10,6 +10,8 @@ name = "private-credit-agent"
 version = "0.1.0"
 description = "Research private credit holdings reported by business development companies"
 requires-python = ">=3.13"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
     "altair>=6.4.0",
     "anthropic>=2.25.0",

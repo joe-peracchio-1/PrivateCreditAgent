@@ -1,34 +1,177 @@
-# Private Credit Agent
+# BDC Loan Watch
 
-A research agent for private credit holdings reported by business development
-companies (BDCs).
+**Which of a fund's loans deserve a second look, and do other lenders agree?**
 
-## Data
+Business development companies (BDCs) are funds that lend to private companies.
+Each quarter they report every loan and what they think it is worth. A loan's
+*mark* is that value per 100 owed. These loans have no public price, but several
+funds often hold the same one, so their marks can be compared.
 
-Download monthly ZIP files from the SEC's
-[BDC data sets](https://www.sec.gov/data-research/sec-markets-data/bdc-data-sets)
-page into `data/raw/`. The data is not committed.
+This project reads those reports from the SEC, matches loans across lenders and
+quarters, flags warning signs, and lets you ask Claude about them. It holds eight
+quarters of filings from 191 funds. The output is a list of things to check, not
+a verdict on a loan and not investment advice.
 
-## Run
+![The review app: one flagged loan, with this fund's mark over eight quarters beside other lenders'](docs/review_app.jpg)
 
-Uses Python 3.13+ and [uv](https://docs.astral.sh/uv/).
+## What gets flagged
+
+- The loan is on **non-accrual**: the lender has stopped counting interest as income.
+- Its mark **fell** more than 3 points in a quarter.
+- It is marked **under 80**.
+- It is marked **more than 3 points above, or 5 below, other managers**.
+
+## Do the flags work?
+
+I [backtested them](evaluation/backtest.md): each quarter was screened using only
+what was known then, and every loan was followed forward.
+
+The flags picked 7.6% of borrowers. Those included **56% of the borrowers that
+went on non-accrual within two quarters**. Of the borrowers picked, 11% did.
+
+A low mark predicts trouble by itself, so the other signals are compared with
+loans at the same starting mark:
+
+| Signal | Went on non-accrual | Others at the same mark | Ratio |
+|---|---|---|---|
+| Any flag other than a low mark | 8.6% | 6.1% | 1.4x |
+| Mark fell | 9.3% | 6.7% | 1.4x |
+| Marked above other managers | 8.7% | 2.9% | 3.0x |
+
+Disagreement between lenders says the most:
+
+- **A fund marking above the others tends to be late.** Two quarters on, it had
+  cut its mark by 5.4 points on average.
+- **A fund marking below them tends to be early.** The others came down 4.8 points
+  while its mark barely moved.
+
+Read these with care. The history is short, the signals were weaker for the one
+2026 quarter that could be tested, and the cutoffs were chosen after looking at
+the data.
+
+## One loan, five lenders
+
+LogRhythm's first lien loan, due July 2029. I picked it to show the pattern; the
+backtest is the evidence. Bold marks the first quarter each lender's mark was
+flagged.
+
+| Lender | Sep 2025 | Dec 2025 | Mar 2026 | Jun 2026 | Sep 2026 |
+|---|---|---|---|---|---|
+| Palmer Square Capital BDC | 96.7 | **86.0** | 78.8 | 78.3 | 77.5 |
+| Blue Owl Technology Finance | 96.3 | 95.8 | **85.0** | 77.5 | 73.0 |
+| New Mountain Finance | 96.5 | 95.2 | **87.5** | 84.5 | 81.6, non-accrual |
+| Bain Capital Specialty Finance | 97.0 | 96.0 | **93.0** | 91.0 | 86.0 |
+| Morgan Stanley Direct Lending | 97.3 | 96.0 | **94.0** | 86.8 | 78.8, non-accrual |
+
+Palmer Square moved first, and was flagged in December 2025 while the others
+still held the loan near 96. In March 2026 Bain and Morgan Stanley were flagged
+for marking well above the others, and both marked it down over the next two
+quarters.
+
+## How accurate is the rest?
+
+| What | Result | Checked how |
+|---|---|---|
+| Borrower names read from free text | 93 of 100 | [Random sample](evaluation/borrower_sample_3.csv), by hand |
+| Figures in a flag match the filings | 27 of 30 | [Sample of flags](evaluation/flag_sample_2.csv) from filings that add up, by hand |
+| Flag worth asking about | 23 of 30 | Same sample: my judgment, not a credit professional's |
+| Agent answers | 74 of 75 | [Made-up holdings](evaluation/scenarios.md) with known answers |
+
+The flag sample was checked before the two newest rules (under 80, and 3 points
+above). The agent has not yet been graded on real funds.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[SEC BDC data sets] --> C[Load and clean]
+    B[Filing pages] --> C
+    C --> D[Match borrowers and loans]
+    D --> E[(DuckDB, 8 quarters)]
+    E --> F[Flags, by rules]
+    E --> G[Claude agent with lookup tools]
+    F --> H[Review app]
+    G --> H
+```
+
+The flags are plain rules, with no model involved. Claude only answers questions
+and explains flags, from figures it looks up in the database.
+[How it works](docs/how_it_works.md) describes each rule and its limits.
+
+## Setup
+
+You need Python 3.13+ and [uv](https://docs.astral.sh/uv/). The data is not in
+the repository, and takes about 1.2 GB once built.
+
+1. Install:
+
+   ```bash
+   uv sync
+   ```
+
+2. From the SEC's
+   [BDC data sets](https://www.sec.gov/data-research/sec-markets-data/bdc-data-sets)
+   page, put the ZIPs into `data/raw/`: the quarterly files for 2025 and the
+   monthly files since.
+
+3. Copy `.env.example` to `.env` and set `EDGAR_CONTACT_EMAIL`. The SEC asks
+   automated clients for a contact, and it is sent only to www.sec.gov.
+
+4. Download the filing pages, read them, and build the database:
+
+   ```bash
+   uv run --env-file .env python -m private_credit.ingest.filings data/raw/*.zip
+   ```
+
+   ```bash
+   uv run python -m private_credit.ingest.extract data/raw/*.zip
+   ```
+
+   ```bash
+   uv run python -m private_credit.store.database data/raw/*.zip
+   ```
+
+## Use it
+
+The review app shows a fund's flagged loans, each loan's mark beside other
+lenders', and a box for questions:
 
 ```bash
-uv sync
-uv run python -m private_credit.ingest.holdings data/raw/2026_11_bdc.zip
+uv run marimo run apps/review_fund.py
 ```
+
+Or use the command line, with a fund's CIK (its SEC number):
+
+```bash
+uv run python -m private_credit.matching.review 1920145
+```
+
+```bash
+uv run python -m private_credit.agent.explain 1920145 3
+```
+
+```bash
+uv run python -m private_credit.agent.chat
+```
+
+Only the questions and explanations call Claude. By default they use your own
+claude.ai plan through Claude Code (`claude auth login`), for personal use on
+your own machine. To bill an API key instead, as anything built for other people
+should, put it in `.env` and run with
+`PRIVATE_CREDIT_BILLING=api uv run --env-file .env ...`.
 
 ## Layout
 
 | Folder under `src/private_credit/` | What it does |
 |---|---|
 | `ingest/` | Downloads filings and loads the holdings in them |
-| `matching/` | Names borrowers, matches loans across lenders and quarters, flags warning signs |
+| `matching/` | Names borrowers, matches loans, flags warning signs |
 | `store/` | Builds the database and answers lookups from it |
 | `agent/` | Asks Claude about the holdings |
 | `evaluation/` | Measures how often the rules and the agent are right |
 
-The marimo screens are in `apps/`, and hand-checked samples and results in `evaluation/`.
+The marimo screens are in `apps/`, and hand-checked samples and results in
+`evaluation/`.
 
 ## Development
 
@@ -48,186 +191,6 @@ uv run ruff format
 uv run ty check
 ```
 
-## Borrower names
+## License
 
-`matching/borrowers.py` pulls a name out of each free-text label using rules. Category
-phrases found in the data are listed in `matching/learned_categories.txt`; rebuild it with
-`uv run python -m private_credit.matching.categories data/raw/*.zip`.
-To measure
-it, check `evaluation/borrower_sample.csv` (100 random holdings) in the labeling
-app, which saves each answer to the `correct` column. Then score it:
-
-```bash
-uv run marimo run apps/label_borrowers.py
-# opens sample 3; another one: add  -- --file evaluation/borrower_sample_2.csv
-uv run python -m private_credit.evaluation.score evaluation/borrower_sample.csv
-```
-
-The sample was drawn with `private_credit.evaluation.sample`. Once the rules have been
-changed to fix its mistakes, measure again on a fresh sample.
-
-## Totals and repeats
-
-Filings tag totals the same way they tag loans. The loader removes joint venture
-holdings, industry slices, headings, repeated positions and totals. To compare
-what is left with each filing's own reported portfolio value:
-
-```bash
-uv run python -m private_credit.ingest.reconcile data/raw/2026_11_bdc.zip
-```
-
-About two thirds of filings match within 1% (August: 108 of 164, November: 112 of
-161). The loader drops two kinds of repeat: affiliate schedule lines that state a
-value with no cost or principal, and stray lines that name only an issuer.
-
-## Details from the filings
-
-The data set leaves out much of what a filing's tables print, such as maturity and
-whether a line is a revolver. These two steps read it from the filing pages:
-
-```bash
-uv run --env-file .env python -m private_credit.ingest.filings data/raw/2026_11_bdc.zip
-uv run python -m private_credit.ingest.extract data/raw/2026_11_bdc.zip
-```
-
-The first saves each page, compressed, under `data/filings/`. SEC asks automated
-clients to give a contact, so set `EDGAR_CONTACT_EMAIL` in `.env`; it is sent only
-to www.sec.gov. The second writes `data/extracted/`. Once extraction is settled the
-pages can be deleted and fetched again if needed. Lookups and the review use these
-details when they are present: a missing maturity is filled in, and revolvers and
-delayed draws are not screened for price, since their principal can include money
-never drawn. Slices of collateralized loan obligations are not screened either: they
-are shares in a pool of loans, not a loan.
-
-## Database
-
-The tools read one local database, built from the data sets and the filing
-details, and holds the last eight quarters. It is not committed. Rebuild it after
-changing a loading or matching rule. Non-accrual footnotes come from the data
-set and from the filing pages, because data sets before mid-2026 carry very few. Give it every data set: quarterly ones for
-2025 and earlier, monthly ones since, all from SEC's BDC data sets page.
-
-```bash
-uv run python -m private_credit.store.database data/raw/*.zip
-```
-
-The tables are described in `docs/database_design.md`.
-
-## Review app
-
-A screen for one fund: its warning signs, each loan's mark over eight quarters
-beside other lenders', and a box for asking the agent. Build the database first.
-Only the questions call Claude.
-
-```bash
-uv run marimo run apps/review_fund.py
-```
-
-Questions, here and in the command-line tools, run on your own claude.ai plan
-through Claude Code: sign in once with `claude auth login`. They count against
-the plan's usage limits, and are meant for personal use on your own machine. To
-bill an API key instead (as anything built for other people should), put it in
-`.env` and run with `PRIVATE_CREDIT_BILLING=api uv run --env-file .env ...`.
-
-## Agent
-
-`agent/chat.py` answers questions with Claude, using the lookups in `store/portfolio.py`.
-Each result says whether its filing reconciles. It uses Claude Sonnet 5.6, on your
-claude.ai plan unless set to use an API key (see "Review app").
-
-```bash
-uv run python -m private_credit.agent.chat
-```
-
-It is tested on made-up holdings with known right answers; see
-`evaluation/scenarios.md`.
-
-## Fund review
-
-`matching/review.py` lists one fund's loans that are on non-accrual, whose mark fell more
-than 3 points since the prior quarter, that are marked under 80, or that sit more
-than 3 points above or 5 below other managers' median. Each manager counts once, however many of its funds hold the
-loan. `evaluation/backtest.md` tests these flags against later quarters. Loans are matched on company, repayment rank (second lien, subordinated and
-first, last or third out are kept apart; unstated is taken as first lien), spread and
-maturity month, allowing one month between filers, who print the same date
-differently. A lender reporting no maturity is matched only when the dated
-positions agree that closely, and is labeled as such. Lots whose interest rate is
-more than 0.75 points from that of the fund's largest lot are left out as likely
-another currency. Some funds record only the cash spread and others cash plus
-PIK (interest added to the debt), so spreads that differ by exactly the PIK rate
-match, and rates are compared with and without it. Build the database first, then give the fund's CIK:
-
-```bash
-uv run python -m private_credit.matching.review 1920145
-```
-
-Prices are compared only where cost is within 10% of principal, which leaves out
-undrawn commitments, foreign-currency principal and loans bought at a deep
-discount. A loan whose cost is far above what is owed, as after a write-down, is
-priced if its value is not above what is owed. On a non-accrual loan no mark is
-given when it would rest on under half of the amount owed. Non-accrual loans are
-listed regardless. `ingest/footnotes.py` reads that
-status from the filing's footnotes in the data set.
-
-Checked by hand on two funds (Goldman Sachs Private Credit and BlackRock Private
-Credit, June to September 2026).
-
-Equity, earnouts and undrawn commitments are not counted as loans. Each flag
-lists every line the fund holds in that company.
-
-## Explaining flags
-
-Claude can take a fund's most serious flags and explain each: what the filings show,
-possible reasons (marked as guesses), whether other lenders agree, and what to check.
-
-```bash
-uv run python -m private_credit.agent.explain 1920145 3
-```
-
-The last number is how many flags to explain. With an API key each costs about five
-cents.
-
-## Checking flags by hand
-
-`evaluation/flag_sample.py` draws flags of each kind from funds whose filings reconcile in
-both quarters, at most two per fund:
-
-```bash
-uv run python -m private_credit.evaluation.flag_sample \
-    evaluation/flag_sample_2.csv \
-    evaluation/flag_sample.csv
-```
-
-Loans in any sample named after the new file are left out, so that fixes are not
-measured on the rows they were made from.
-
-Label the sample in the app, which saves each answer back to the CSV:
-
-```bash
-uv run marimo run apps/label_flags.py
-# opens flag_sample_2.csv; another one: add  -- --file evaluation/flag_sample.csv
-```
-
-For each row, fill in `numbers_right` (do the filings show these figures for one
-loan?), `comparison_right` (are the other lenders' marks on the same loan? blank if
-there are none) and `worth_a_look` (would you ask about it?) with yes, no or unsure.
-
-## Known limits
-
-- Subtotal and heading rows in filings before mid-2025 are often loaded as
-  holdings, so about two thirds of the December 2024 and March 2025 filings do
-  not add up. These rows have no principal, so they get no mark.
-- Lookups and the review compare the latest quarter with the one before. The
-  older quarters are in the database but no tool reads them yet.
-- One company can be split under two names (for example "Hilb Group" and
-  "Hilb Group THG Acquisition").
-- Do not trust a filing's sum unless `reconcile` shows that it matches.
-
-- The first sample scored 89 of 100 before the rules were changed to fix its
-  mistakes. `borrower_sample_2.csv` measures the changed rules.
-- `borrower_sample_3.csv` measures the rules with learned categories added.
-- False merges between companies are not checked.
-- One borrower can appear several times in a filing (different loans).
-- Non-accrual status is read from free-text footnotes, so wording can be missed.
-- Funds with one manager are grouped by a short hand-made list in `matching/loans.py`.
-- A loan whose spread or maturity changed is not matched to the prior quarter.
+[MIT](LICENSE)
