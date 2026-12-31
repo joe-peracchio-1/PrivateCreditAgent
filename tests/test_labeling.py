@@ -4,12 +4,14 @@ from pathlib import Path
 
 import polars as pl
 
-from private_credit.labeling import next_blank, read_sample, save_sample, set_answer
+from private_credit.evaluation.labeling import next_blank, read_sample, save_sample, set_answer
 
 
 def sample(*answers):
-    return pl.DataFrame({"label": [f"row {i}" for i in range(len(answers))],
-                         "correct": list(answers)}, schema={"label": pl.String, "correct": pl.String})
+    return pl.DataFrame(
+        {"label": [f"row {i}" for i in range(len(answers))], "correct": list(answers)},
+        schema={"label": pl.String, "correct": pl.String},
+    )
 
 
 class LabelingTest(unittest.TestCase):

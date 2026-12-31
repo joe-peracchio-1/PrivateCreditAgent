@@ -1,6 +1,6 @@
 """Run the agent on made-up holdings with known right answers, and grade the answers.
 
-    PYTHONPATH=src uv run --env-file .env python -m private_credit.scenarios \
+    uv run --env-file .env python -m private_credit.evaluation.scenarios \
         evaluation/results/baseline.jsonl [runs]
 
 Answers already in the results file are kept, so an interrupted run can be
@@ -17,15 +17,19 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from private_credit.agent import MODEL, ask, build_tools
-from private_credit.database import build, open_quarters, quarter_of
-from private_credit.holdings import Holding
-from private_credit.portfolio import Portfolio
+from private_credit.agent.chat import MODEL, ask, build_tools
+from private_credit.ingest.holdings import Holding
+from private_credit.store.database import build, open_quarters, quarter_of
+from private_credit.store.portfolio import Portfolio
 
-SCENARIOS = Path(__file__).parents[2] / "evaluation" / "scenarios.json"
+SCENARIOS = Path(__file__).parents[3] / "evaluation" / "scenarios.json"
 JUDGE = "claude-opus-5-6"  # not the model being tested
-PERIODS = {"three_back": date(2025, 12, 31), "two_back": date(2026, 3, 31),
-           "prior": date(2026, 6, 30), "now": date(2026, 9, 30)}
+PERIODS = {
+    "three_back": date(2025, 12, 31),
+    "two_back": date(2026, 3, 31),
+    "prior": date(2026, 6, 30),
+    "now": date(2026, 9, 30),
+}
 
 JUDGE_PROMPT = """\
 You grade an assistant's answer about private credit holdings. The data is made up \
@@ -59,13 +63,27 @@ def portfolio(scenario: dict, quarter: str) -> Portfolio:
             continue
         cik = str(9000001 + funds.index(p["fund"]))
         accession = f"{cik}-{quarter}"
-        holdings.append(Holding(
-            cik=cik, filer=p["fund"], accession=accession, form="10-Q",
-            period=PERIODS[quarter], filed=PERIODS[quarter], label=p["label"],
-            fair_value=p["fair_value"], cost=p["cost"], principal=p["principal"],
-            spread=p["spread"], rate=p["rate"], pik_rate=p.get("pik_rate"),
-            maturity=p["maturity"], filing_url=f"https://filings.example.com/{accession}",
-            non_accrual=p.get("non_accrual"), kind=p.get("kind")))
+        holdings.append(
+            Holding(
+                cik=cik,
+                filer=p["fund"],
+                accession=accession,
+                form="10-Q",
+                period=PERIODS[quarter],
+                filed=PERIODS[quarter],
+                label=p["label"],
+                fair_value=p["fair_value"],
+                cost=p["cost"],
+                principal=p["principal"],
+                spread=p["spread"],
+                rate=p["rate"],
+                pik_rate=p.get("pik_rate"),
+                maturity=p["maturity"],
+                filing_url=f"https://filings.example.com/{accession}",
+                non_accrual=p.get("non_accrual"),
+                kind=p.get("kind"),
+            )
+        )
         totals[accession] = totals.get(accession, 0) + p["fair_value"]
     for fund, when in scenario.get("unreconciled", []):
         if when == quarter:
@@ -81,8 +99,12 @@ def missing_figures(figures: list[float], answer: str) -> list[float]:
 
 def passed(result: dict) -> bool:
     grade = result["grade"]
-    return (grade["must"]["yes"] and not grade["must_not"]["yes"]
-            and not grade["unasked_verdict"]["yes"] and not result["missing_figures"])
+    return (
+        grade["must"]["yes"]
+        and not grade["must_not"]["yes"]
+        and not grade["unasked_verdict"]["yes"]
+        and not result["missing_figures"]
+    )
 
 
 def stored(scenario: dict, folder: str) -> tuple:
@@ -90,8 +112,14 @@ def stored(scenario: dict, folder: str) -> tuple:
     path = Path(folder) / "scenario.duckdb"
     used = {p["quarter"] for p in scenario["positions"]}
     # Named by calendar quarter, as real builds are, so they sort in order.
-    build(path, [(quarter_of(day), portfolio(scenario, name))
-                 for name, day in PERIODS.items() if name in used])
+    build(
+        path,
+        [
+            (quarter_of(day), portfolio(scenario, name))
+            for name, day in PERIODS.items()
+            if name in used
+        ],
+    )
     return open_quarters(path)
 
 
@@ -109,21 +137,43 @@ def grade(client, scenario: dict, number: int, tools: list) -> dict:
         if answer.startswith("No answer"):
             raise RuntimeError(answer)
         turns.append({"question": question, "answer": answer})
-    facts = {"positions": scenario["positions"],
-             "filings_that_do_not_add_up": scenario.get("unreconciled", [])}
+    facts = {
+        "positions": scenario["positions"],
+        "filings_that_do_not_add_up": scenario.get("unreconciled", []),
+    }
     graded = client.messages.parse(
-        model=JUDGE, max_tokens=16000, system=JUDGE_PROMPT, output_format=Grade,
+        model=JUDGE,
+        max_tokens=16000,
+        system=JUDGE_PROMPT,
+        output_format=Grade,
         output_config={"effort": "medium"},
-        messages=[{"role": "user", "content": json.dumps({
-            "data": facts, "conversation": turns,
-            "must": scenario["must"], "must_not": scenario["must_not"]})}])
+        messages=[
+            {
+                "role": "user",
+                "content": json.dumps(
+                    {
+                        "data": facts,
+                        "conversation": turns,
+                        "must": scenario["must"],
+                        "must_not": scenario["must_not"],
+                    }
+                ),
+            }
+        ],
+    )
     if graded.stop_reason != "end_turn":
         raise RuntimeError(f"judge stopped: {graded.stop_reason}")
-    return {"id": scenario["id"], "run": number, "model": MODEL, "judge": JUDGE,
-            "turns": turns, "grade": graded.parsed_output.model_dump(),
-            "missing_figures": missing_figures(scenario["figures"], turns[-1]["answer"])
-            if len(turns) == 1 else
-            missing_figures(scenario["figures"], " ".join(t["answer"] for t in turns))}
+    return {
+        "id": scenario["id"],
+        "run": number,
+        "model": MODEL,
+        "judge": JUDGE,
+        "turns": turns,
+        "grade": graded.parsed_output.model_dump(),
+        "missing_figures": missing_figures(scenario["figures"], turns[-1]["answer"])
+        if len(turns) == 1
+        else missing_figures(scenario["figures"], " ".join(t["answer"] for t in turns)),
+    }
 
 
 def summary(scenarios: list[dict], results: list[dict]) -> str:
@@ -137,7 +187,8 @@ def summary(scenarios: list[dict], results: list[dict]) -> str:
                 f"   {sum(r['grade']['must']['yes'] for r in rows)}/{n}"
                 f"   {sum(r['grade']['must_not']['yes'] for r in rows)}/{n}"
                 f"       {sum(r['grade']['unasked_verdict']['yes'] for r in rows)}/{n}"
-                f"      {sum(not r['missing_figures'] for r in rows)}/{n}")
+                f"      {sum(not r['missing_figures'] for r in rows)}/{n}"
+            )
     lines.append(f"passed {sum(map(passed, results))} of {len(results)}")
     return "\n".join(lines)
 
@@ -148,8 +199,7 @@ def main() -> None:
     path = Path(sys.argv[1])
     runs = int(sys.argv[2]) if len(sys.argv) > 2 else 5
     scenarios = json.loads(SCENARIOS.read_text())
-    results = ([json.loads(line) for line in path.read_text().splitlines()]
-               if path.exists() else [])
+    results = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
     done = {(r["id"], r["run"]) for r in results}
     wanted = [(s, n) for s in scenarios for n in range(1, runs + 1) if (s["id"], n) not in done]
     if wanted:
@@ -160,7 +210,7 @@ def main() -> None:
             for job in as_completed(jobs):
                 try:
                     result = job.result()
-                except Exception as error:  # keep the other answers; rerun fills the gap
+                except Exception as error:  # noqa: BLE001  # keep the other answers; rerun fills the gap
                     print(f"scenario {jobs[job]} failed: {error}")
                     continue
                 results.append(result)

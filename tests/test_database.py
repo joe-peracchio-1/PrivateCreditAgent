@@ -4,11 +4,12 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-from private_credit.database import build, by_quarter, open_quarters
-from private_credit.holdings import Holding
-from private_credit.portfolio import Portfolio
-from private_credit.review import changed_terms, review
-from private_credit.scenarios import SCENARIOS, portfolio, stored
+from private_credit.evaluation.scenarios import SCENARIOS, portfolio, stored
+from private_credit.ingest.holdings import Holding
+from private_credit.matching.loans import changed_terms
+from private_credit.matching.review import review
+from private_credit.store.database import build, by_quarter, open_quarters
+from private_credit.store.portfolio import Portfolio
 
 
 class DatabaseTest(unittest.TestCase):
@@ -22,16 +23,41 @@ class DatabaseTest(unittest.TestCase):
 
     def test_a_changed_loan_is_linked_only_when_there_is_one_candidate(self):
         def quarter(period, *loans):
-            holdings = [Holding("1", "Fund", f"a{period}", "10-Q", period, period, f"{name}, LLC, "
-                                "First Lien Term Loan", value, 100.0, 100.0, spread, None, None,
-                                maturity, "url") for name, spread, maturity, value in loans]
+            holdings = [
+                Holding(
+                    "1",
+                    "Fund",
+                    f"a{period}",
+                    "10-Q",
+                    period,
+                    period,
+                    f"{name}, LLC, First Lien Term Loan",
+                    value,
+                    100.0,
+                    100.0,
+                    spread,
+                    None,
+                    None,
+                    maturity,
+                    "url",
+                )
+                for name, spread, maturity, value in loans
+            ]
             return Portfolio(holdings, {})
 
-        before = quarter(date(2026, 6, 30), ("Repriced", 0.06, "2029-06-30", 99.0),
-                         ("Twins", 0.05, "2029-06-30", 99.0), ("Twins", 0.055, "2029-06-30", 99.0),
-                         ("Gone", 0.05, "2029-06-30", 91.0))
-        now = quarter(date(2026, 9, 30), ("Repriced", 0.05, "2030-06-30", 90.0),
-                      ("Twins", 0.06, "2029-06-30", 80.0), ("Twins", 0.065, "2029-06-30", 80.0))
+        before = quarter(
+            date(2026, 6, 30),
+            ("Repriced", 0.06, "2029-06-30", 99.0),
+            ("Twins", 0.05, "2029-06-30", 99.0),
+            ("Twins", 0.055, "2029-06-30", 99.0),
+            ("Gone", 0.05, "2029-06-30", 91.0),
+        )
+        now = quarter(
+            date(2026, 9, 30),
+            ("Repriced", 0.05, "2030-06-30", 90.0),
+            ("Twins", 0.06, "2029-06-30", 80.0),
+            ("Twins", 0.065, "2029-06-30", 80.0),
+        )
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "test.duckdb"
             build(path, [("2026Q2", before), ("2026Q3", now)])
@@ -49,26 +75,99 @@ class DatabaseTest(unittest.TestCase):
             found = current.find_company("gone")
             self.assertEqual(found["only_in_earlier_quarters"][0]["last_listed"], "2026Q2")
 
+    def test_a_company_no_longer_held_is_spelled_as_it_was_last_listed(self):
+        def quarter(period, *names):
+            holdings = [
+                Holding(
+                    "1",
+                    "Fund",
+                    f"a{period}",
+                    "10-Q",
+                    period,
+                    period,
+                    f"{name}, First Lien Term Loan",
+                    99.0,
+                    100.0,
+                    100.0,
+                    0.05,
+                    None,
+                    None,
+                    "2029-06-30",
+                    "url",
+                )
+                for name in names
+            ]
+            return Portfolio(holdings, {})
+
+        quarters = [
+            ("2026Q1", quarter(date(2026, 3, 31), "ACME, LLC", "ACME, LLC", "ACME, LLC")),
+            ("2026Q2", quarter(date(2026, 6, 30), "Acme, Inc.", "Acme, LLC", "Acme, LLC")),
+            ("2026Q3", quarter(date(2026, 9, 30), "Other, LLC")),
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "test.duckdb"
+            build(path, quarters)
+            current, _ = open_quarters(path)
+            [gone] = current.find_company("acme")["only_in_earlier_quarters"]
+        self.assertEqual((gone["name"], gone["last_listed"]), ("Acme, LLC", "2026Q2"))
+
     def test_units_and_missing_terms_are_not_changes(self):
         def lots(spread, maturity):
-            return [Holding("1", "Fund", "a", "10-Q", date(2026, 9, 30), date(2026, 9, 30), "Co",
-                            1.0, 1.0, 1.0, spread, None, None, maturity, "url")]
+            return [
+                Holding(
+                    "1",
+                    "Fund",
+                    "a",
+                    "10-Q",
+                    date(2026, 9, 30),
+                    date(2026, 9, 30),
+                    "Co",
+                    1.0,
+                    1.0,
+                    1.0,
+                    spread,
+                    None,
+                    None,
+                    maturity,
+                    "url",
+                )
+            ]
 
         self.assertEqual(changed_terms(lots(5.0, "2029-07-01"), lots(0.05, "2029-06-30")), [])
         self.assertEqual(changed_terms(lots(None, None), lots(0.05, "2029-06-30")), [])
 
     def test_a_fund_has_its_latest_full_filing_in_each_quarter(self):
         def filing(accession, period, filed, lines):
-            return [Holding("1", "Fund", accession, "10-Q", period, filed, f"Co {n}", 1.0,
-                            None, None, None, None, None, None, "url") for n in range(lines)]
+            return [
+                Holding(
+                    "1",
+                    "Fund",
+                    accession,
+                    "10-Q",
+                    period,
+                    filed,
+                    f"Co {n}",
+                    1.0,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    "url",
+                )
+                for n in range(lines)
+            ]
 
         first = filing("a", date(2026, 8, 31), date(2026, 10, 1), 4)
         amended = filing("b", date(2026, 9, 30), date(2026, 11, 1), 3)
         cover = filing("c", date(2026, 9, 30), date(2026, 12, 1), 1)
         older = filing("d", date(2026, 6, 30), date(2026, 8, 1), 2)
         found = by_quarter([Portfolio(first + older, {}), Portfolio(amended + cover, {})])
-        self.assertEqual([(q, {h.accession for h in p.holdings}) for q, p in found],
-                         [("2026Q2", {"d"}), ("2026Q3", {"b"})])
+        self.assertEqual(
+            [(q, {h.accession for h in p.holdings}) for q, p in found],
+            [("2026Q2", {"d"}), ("2026Q3", {"b"})],
+        )
 
 
 if __name__ == "__main__":

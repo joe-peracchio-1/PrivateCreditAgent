@@ -2,18 +2,23 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from private_credit.flag_labels import asked, next_open, read_flags, set_answers
-from private_credit.labeling import save_sample
+from private_credit.evaluation.flag_labels import asked, next_open, read_flags, set_answers
+from private_credit.evaluation.labeling import save_sample
 
 
 class FlagLabelsTest(unittest.TestCase):
     def test_answers_survive_a_save_and_move_the_queue_on(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "flags.csv"
-            path.write_text("lenders,numbers_right,comparison_right,worth_a_look,notes\n"
-                            ",,,,\nOther | mark 90,,,,\n")
-            sample = set_answers(read_flags(path), 0,
-                                 {"numbers_right": "yes", "worth_a_look": "no", "notes": " a, b "})
+            path.write_text(
+                "lenders,numbers_right,comparison_right,worth_a_look,notes\n"
+                ",,,,\nOther | mark 90,,,,\n"
+            )
+            sample = set_answers(
+                read_flags(path),
+                0,
+                {"numbers_right": "yes", "worth_a_look": "no", "notes": " a, b "},
+            )
             save_sample(sample, path)
             sample = read_flags(path)
         self.assertEqual(sample["notes"][0], "a, b")

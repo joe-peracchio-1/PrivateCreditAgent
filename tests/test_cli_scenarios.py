@@ -5,8 +5,8 @@ import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
-from private_credit.cli_scenarios import environment, serve
-from private_credit.scenarios import SCENARIOS, stored
+from private_credit.evaluation.cli_scenarios import environment, serve
+from private_credit.evaluation.scenarios import SCENARIOS, stored
 
 
 class CliScenariosTest(unittest.TestCase):
@@ -16,14 +16,21 @@ class CliScenariosTest(unittest.TestCase):
             {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
             {"method": "notifications/initialized"},
             {"id": 2, "method": "tools/list"},
-            {"id": 3, "method": "tools/call", "params": {
-                "name": "loan_history",
-                "arguments": {"cik": "9000001", "company_key": "dravik foods"}}}]
+            {
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "loan_history",
+                    "arguments": {"cik": "9000001", "company_key": "dravik foods"},
+                },
+            },
+        ]
         with tempfile.TemporaryDirectory() as folder:
             current, _ = stored(scenario, folder)
             out = io.StringIO()
-            sent = io.StringIO("".join(json.dumps({"jsonrpc": "2.0", **r}) + "\n"
-                                       for r in requests))
+            sent = io.StringIO(
+                "".join(json.dumps({"jsonrpc": "2.0", **r}) + "\n" for r in requests)
+            )
             with patch("sys.stdin", sent), redirect_stdout(out):
                 serve(str(current.path))
         _, listed, called = (json.loads(line)["result"] for line in out.getvalue().splitlines())

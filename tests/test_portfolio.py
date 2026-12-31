@@ -1,24 +1,40 @@
 import unittest
 from datetime import date
 
-from private_credit.holdings import Holding
-from private_credit.portfolio import Portfolio, mark
+from private_credit.ingest.holdings import Holding
+from private_credit.store.portfolio import Portfolio, mark
 
 
 def holding(label, fair_value, cik="1", principal=None):
-    return Holding(cik=cik, filer=f"Fund {cik}", accession=f"a{cik}", form="10-Q",
-                   period=date(2026, 9, 30), filed=date(2026, 11, 1), label=label,
-                   fair_value=fair_value, cost=None, principal=principal, spread=None,
-                   rate=None, pik_rate=None, maturity=None, filing_url="u")
+    return Holding(
+        cik=cik,
+        filer=f"Fund {cik}",
+        accession=f"a{cik}",
+        form="10-Q",
+        period=date(2026, 9, 30),
+        filed=date(2026, 11, 1),
+        label=label,
+        fair_value=fair_value,
+        cost=None,
+        principal=principal,
+        spread=None,
+        rate=None,
+        pik_rate=None,
+        maturity=None,
+        filing_url="u",
+    )
 
 
 class PortfolioTest(unittest.TestCase):
     def setUp(self):
         self.portfolio = Portfolio(
-            [holding("Acme Holdings, LLC | Term Loan", 99.0, "1", principal=100.0),
-             holding("Acme Holdings LLC | Revolver", 50.0, "2", principal=50.0),
-             holding("Other Co, Inc. | Term Loan", 10.0, "3")],
-            {"a1": 99.0, "a2": 80.0})
+            [
+                holding("Acme Holdings, LLC | Term Loan", 99.0, "1", principal=100.0),
+                holding("Acme Holdings LLC | Revolver", 50.0, "2", principal=50.0),
+                holding("Other Co, Inc. | Term Loan", 10.0, "3"),
+            ],
+            {"a1": 99.0, "a2": 80.0},
+        )
 
     def test_groups_lenders_of_one_company(self):
         found = self.portfolio.find_company("acme")

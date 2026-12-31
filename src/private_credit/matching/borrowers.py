@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from functools import cache
 from pathlib import Path
 
-# Written by private_credit.categories from the data itself.
+# Written by private_credit.matching.categories from the data itself.
 CATEGORY_FILE = Path(__file__).with_name("learned_categories.txt")
 
 # Industry and category phrases that appear before a name.
@@ -102,13 +102,28 @@ _TRAILING = re.compile(
     r"(?<=\w)\s+(?:" + _alternatives([p for p in _phrases(_INDUSTRIES) if " & " in p]) + r")$",
     re.IGNORECASE,
 )
-_KEY_DROP = {"llc", "inc", "incorporated", "corp", "corporation", "lp", "ltd", "limited",
-             "bv", "gmbh", "plc", "sarl", "co", "company", "the"}
+_KEY_DROP = {
+    "llc",
+    "inc",
+    "incorporated",
+    "corp",
+    "corporation",
+    "lp",
+    "ltd",
+    "limited",
+    "bv",
+    "gmbh",
+    "plc",
+    "sarl",
+    "co",
+    "company",
+    "the",
+}
 
 
 def _strip_head(text: str) -> str:
     while head := _HEAD.match(text):
-        rest = text[head.end():]
+        rest = text[head.end() :]
         # "Insurance, Inc." is a name, not an industry followed by one.
         if rest.strip(" ,.") and not _SUFFIX.sub("", rest).strip(" ,."):
             break
@@ -148,9 +163,10 @@ def _strip_learned(name: str, categories: Iterable[str]) -> str:
     ordered = sorted(categories, key=len, reverse=True)
     while True:
         for category in ordered:
-            rest = name[len(category):]
-            if (name.lower().lstrip('"').startswith(category + " ")
-                    and _SUFFIX.sub("", rest := name.lstrip('"')[len(category):]).strip(' ,.-"')):
+            rest = name[len(category) :]
+            if name.lower().lstrip('"').startswith(category + " ") and _SUFFIX.sub(
+                "", rest := name.lstrip('"')[len(category) :]
+            ).strip(' ,.-"'):
                 name = rest.lstrip(' ,.:-"')
                 break
         else:
@@ -162,9 +178,11 @@ def extract_borrower(label: str, categories: Iterable[str] | None = None) -> str
     label = html.unescape(label).replace("[Member]", "")
     label = re.sub(r"(Contractual Rights)(?=[A-Z])", r"\1 ", label)  # filer omits a space
     categories = _learned() if categories is None else tuple(categories)
-    segments = [c for part in re.split(r"\||\s[-\u2013\u2014]\s", label)
-                if (c := _strip_learned(_clean(part), categories))
-]
+    segments = [
+        c
+        for part in re.split(r"\||\s[-\u2013\u2014]\s", label)
+        if (c := _strip_learned(_clean(part), categories))
+    ]
     if not segments:
         return None
     return next((s for s in segments if _SUFFIX.search(s)), segments[0])

@@ -1,6 +1,6 @@
 """Read what a filing prints about each position but the data set leaves out.
 
-    PYTHONPATH=src uv run python -m private_credit.extract data/raw/2026_11_bdc.zip
+    uv run python -m private_credit.ingest.extract data/raw/2026_11_bdc.zip
 
 Every value in a filing's tables is tagged with the position it belongs to, using
 the same label as the data set, so a position's row is found without matching
@@ -15,23 +15,37 @@ import gzip
 import re
 import sys
 from collections import defaultdict
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
 
 import polars as pl
 
-from private_credit.filings import FOLDER, saved_path
-from private_credit.footnotes import non_accrual_note
+from private_credit.ingest.filings import FOLDER, saved_path
+from private_credit.ingest.footnotes import non_accrual_note
+from private_credit.ingest.holdings import load_holdings
 
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 _NUMERIC_DATE = re.compile(r"\b(\d{1,2})/(?:\d{1,2}/)?(\d{4}|\d{2})\b")
 _NAMED_DATE = re.compile(
-    rf"\b({'|'.join(MONTHS)})[a-z]*\.? (?:\d{{1,2}}, )?(\d{{4}})\b", re.I)
-_KINDS = (("revolver", re.compile(r"revolv", re.I)),
-          # "DD" alone, not the day in a date pattern such as "M/DD".
-          ("delayed draw", re.compile(r"delayed|\bDDTL\b|(?<![/\w])DD\b(?!/)", re.I)))
+    rf"\b({'|'.join(MONTHS)})[a-z]*\.? (?:\d{{1,2}}, )?(\d{{4}})\b", re.IGNORECASE
+)
+_KINDS = (
+    ("revolver", re.compile(r"revolv", re.IGNORECASE)),
+    # "DD" alone, not the day in a date pattern such as "M/DD".
+    ("delayed draw", re.compile(r"delayed|\bDDTL\b|(?<![/\w])DD\b(?!/)", re.IGNORECASE)),
+)
+
+
+@dataclass
+class _Context:
+    """What one XBRL context identifies, as it is read."""
+
+    id: str
+    label: str = ""
+    instant: str = ""
+    axes: int = 0
 
 
 class _Page(HTMLParser):
@@ -47,23 +61,24 @@ class _Page(HTMLParser):
         self.continued = {}  # the same ids -> id the text carries on at
         self.links = []  # (fact ids, footnote ids)
         self._notes = []  # footnotes being read
-        self._context = None
+        self._context: _Context | None = None
         self._reading = None  # "label" or "instant" while inside that element
-        self._open = []  # rows being read; tables can nest
+        # Rows being read; tables can nest. Contexts are a dict to keep the page's order.
+        self._open: list[tuple[list[str], dict]] = []
         self._maturity = None
 
-    def handle_starttag(self, tag, attributes):
-        attributes = dict(attributes)
+    def handle_starttag(self, tag, attrs):
+        attributes = {name: value or "" for name, value in attrs}
         if tag == "xbrli:context":
-            self._context = {"id": attributes.get("id"), "label": "", "instant": "", "axes": 0}
+            self._context = _Context(attributes.get("id", ""))
         elif tag in ("xbrldi:typedmember", "xbrldi:explicitmember") and self._context:
-            self._context["axes"] += 1
+            self._context.axes += 1
             if "InvestmentIdentifierAxis" in attributes.get("dimension", ""):
                 self._reading = "label"
         elif tag == "xbrli:instant" and self._context:
             self._reading = "instant"
         elif tag == "tr":
-            self._open.append(([], set()))
+            self._open.append(([], {}))
         elif tag in ("td", "th") and self._open:
             self._open[-1][0].append("")
         elif tag in ("ix:footnote", "ix:continuation"):
@@ -72,23 +87,31 @@ class _Page(HTMLParser):
             self.footnotes.setdefault(note, "")
             self.continued[note] = attributes.get("continuedat")
         elif tag == "ix:relationship":
-            self.links.append((attributes.get("fromrefs", "").split(),
-                               attributes.get("torefs", "").split()))
+            self.links.append(
+                (attributes.get("fromrefs", "").split(), attributes.get("torefs", "").split())
+            )
         if tag in ("ix:nonfraction", "ix:nonnumeric") and attributes.get("id"):
             self.facts[attributes["id"]] = attributes.get("contextref")
-        if tag == "ix:nonfraction" and self._open:
-            if attributes.get("name", "").endswith("InvestmentOwnedAtFairValue"):
-                self._open[-1][1].add(attributes.get("contextref"))
-        elif tag == "ix:nonnumeric":
-            if attributes.get("name", "").endswith("InvestmentMaturityDate"):
-                self._maturity = attributes.get("contextref")
+        if (
+            tag == "ix:nonfraction"
+            and self._open
+            and attributes.get("name", "").endswith("InvestmentOwnedAtFairValue")
+        ):
+            self._open[-1][1][attributes.get("contextref")] = None
+        elif tag == "ix:nonnumeric" and attributes.get("name", "").endswith(
+            "InvestmentMaturityDate"
+        ):
+            self._maturity = attributes.get("contextref")
 
     def handle_endtag(self, tag):
         if tag == "xbrli:context" and self._context:
             found = self._context
-            if found["label"]:
-                self.contexts[found["id"]] = (" ".join(found["label"].split()),
-                                              found["instant"].strip(), found["axes"])
+            if found.label:
+                self.contexts[found.id] = (
+                    " ".join(found.label.split()),
+                    found.instant.strip(),
+                    found.axes,
+                )
             self._context = None
         elif tag in ("xbrldi:typedmember", "xbrli:instant"):
             self._reading = None
@@ -107,14 +130,16 @@ class _Page(HTMLParser):
         while note in self.footnotes and note not in seen:
             seen.add(note)
             parts.append(self.footnotes[note])
-            note = self.continued.get(note)
+            note = self.continued.get(note) or ""
         return " ".join(" ".join(parts).split())
 
     def handle_data(self, data):
         for note in self._notes:
             self.footnotes[note] += data
-        if self._reading:
-            self._context[self._reading] += data
+        if self._reading == "label" and self._context:
+            self._context.label += data
+        elif self._reading == "instant" and self._context:
+            self._context.instant += data
         elif self._open and self._open[-1][0]:
             self._open[-1][0][-1] += data
         if self._maturity:
@@ -128,8 +153,9 @@ def row_key(label: str) -> str:
 
 def months(text: str) -> list[str]:
     """Every date in a piece of text, as YYYY-MM."""
-    found = [(int(y) + (2000 if len(y) == 2 else 0), int(m))
-             for m, y in _NUMERIC_DATE.findall(text)]
+    found = [
+        (int(y) + (2000 if len(y) == 2 else 0), int(m)) for m, y in _NUMERIC_DATE.findall(text)
+    ]
     found += [(int(y), MONTHS.index(m.lower()) + 1) for m, y in _NAMED_DATE.findall(text)]
     return [f"{y}-{m:02d}" for y, m in found if 1 <= m <= 12 and 2000 <= y < 2070]
 
@@ -143,7 +169,8 @@ def kind(text: str) -> str | None:
 _ACQUIRED_HEADING = re.compile(
     r"(acquisition|investment|purchase)(\s|<[^>]*>|&#160;|&nbsp;)+date"
     r"|date(\s|<[^>]*>|&#160;|&nbsp;)+(of(\s|<[^>]*>|&#160;|&nbsp;)+)?(acquisition|investment|acquired)",
-    re.I)
+    re.IGNORECASE,
+)
 
 
 def extract(html: str, period: str) -> list[dict]:
@@ -160,8 +187,11 @@ def extract(html: str, period: str) -> list[dict]:
                 found[label] = (axes, context, cells)
     notes = {}  # label -> footnote saying it is on non-accrual
     for facts, footnotes in page.links:
-        said = [n for f in footnotes
-                if (n := non_accrual_note(page.footnote(f), date.fromisoformat(period)))]
+        said = [
+            n
+            for f in footnotes
+            if (n := non_accrual_note(page.footnote(f), date.fromisoformat(period)))
+        ]
         if not said:
             continue
         for fact in facts:
@@ -179,10 +209,18 @@ def extract(html: str, period: str) -> list[dict]:
         # column, and only on a row that also shows when the money is due.
         behind = [m for m in months(text) if m < period[:7]]
         acquired = min(behind) if dated and ahead and behind else None
-        records.append({"label": label, "key": row_key(label), "maturity": max(ahead, default=None),
-                        "tagged_maturity": tagged[0] if tagged else None,
-                        "kind": kind(text) or kind(label), "acquired": acquired,
-                        "non_accrual": notes.get(label), "row_text": text})
+        records.append(
+            {
+                "label": label,
+                "key": row_key(label),
+                "maturity": max(ahead, default=None),
+                "tagged_maturity": tagged[0] if tagged else None,
+                "kind": kind(text) or kind(label),
+                "acquired": acquired,
+                "non_accrual": notes.get(label),
+                "row_text": text,
+            }
+        )
     return records
 
 
@@ -210,10 +248,17 @@ class Details:
         return matches[0] if len(answers) == 1 else None
 
 
-SCHEMA = {"accession": pl.String, "label": pl.String, "key": pl.String,
-          "maturity": pl.String,
-          "tagged_maturity": pl.String, "kind": pl.String, "acquired": pl.String,
-          "non_accrual": pl.String, "row_text": pl.String}
+SCHEMA = {
+    "accession": pl.String,
+    "label": pl.String,
+    "key": pl.String,
+    "maturity": pl.String,
+    "tagged_maturity": pl.String,
+    "kind": pl.String,
+    "acquired": pl.String,
+    "non_accrual": pl.String,
+    "row_text": pl.String,
+}
 
 
 def extracted_path(zip_path: str | Path) -> Path:
@@ -229,15 +274,17 @@ def add_details(holdings: list, records) -> list:
         found = details.get(h.accession, h.label)
         if not found:
             return h
-        return replace(h, kind=found["kind"], maturity=h.maturity or found["maturity"],
-                       non_accrual=h.non_accrual or found.get("non_accrual"))
+        return replace(
+            h,
+            kind=found["kind"],
+            maturity=h.maturity or found["maturity"],
+            non_accrual=h.non_accrual or found.get("non_accrual"),
+        )
 
     return [filled(h) for h in holdings]
 
 
 def main() -> None:
-    from private_credit.holdings import load_holdings
-
     for zip_path in sys.argv[1:]:
         periods = {h.accession: h.period.isoformat() for h in load_holdings(zip_path)}
         records, missing = [], 0
@@ -253,8 +300,10 @@ def main() -> None:
         target = extracted_path(zip_path)
         target.parent.mkdir(parents=True, exist_ok=True)
         pl.DataFrame(records, schema=SCHEMA).write_parquet(target)
-        print(f"{zip_path}: {len(records):,} positions written to {target}; "
-              f"{missing} filings not downloaded")
+        print(
+            f"{zip_path}: {len(records):,} positions written to {target}; "
+            f"{missing} filings not downloaded"
+        )
 
 
 if __name__ == "__main__":

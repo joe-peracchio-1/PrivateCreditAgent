@@ -41,13 +41,13 @@ These use older quarters. 15 waits for industry data:
 
 Scenarios 1 to 14 and 16 are in `scenarios.json`.
 
-    PYTHONPATH=src uv run --env-file .env python -m private_credit.scenarios \
+    uv run --env-file .env python -m private_credit.evaluation.scenarios \
         evaluation/results/baseline.jsonl
 
 To run them on a Claude subscription instead of API credits, log in with
 `claude auth login`, then:
 
-    PYTHONPATH=src uv run python -m private_credit.cli_scenarios \
+    uv run python -m private_credit.evaluation.cli_scenarios \
         evaluation/results/cli_history.jsonl
 
 It runs each scenario once unless told otherwise. The agent runs inside Claude

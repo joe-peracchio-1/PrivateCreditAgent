@@ -1,9 +1,9 @@
 """Answer questions about BDC holdings with Claude and the Portfolio lookups.
 
-    PYTHONPATH=src uv run python -m private_credit.agent [model]
+    uv run python -m private_credit.agent.chat [model]
 
-It reads the database that private_credit.database builds. Questions run on your
-claude.ai plan (see plan.py). To use an API key instead, set
+It reads the database that private_credit.store.database builds. Questions run on your
+claude.ai plan (see agent/plan.py). To use an API key instead, set
 PRIVATE_CREDIT_BILLING=api and add --env-file .env after "uv run".
 """
 
@@ -11,14 +11,13 @@ import json
 import os
 import sys
 
-from private_credit.database import open_quarters
-from private_credit.portfolio import Portfolio
-from private_credit.review import review
+from private_credit.matching.review import review
+from private_credit.store.database import Stored, open_quarters
+from private_credit.store.portfolio import Portfolio
 
 MODEL = "claude-sonnet-5-6"
 # US dollars per million tokens: input, output, cache write, cache read.
-PRICES = {"claude-sonnet-5-6": (2.0, 10.0, 2.5, 0.1),
-          "claude-opus-5-6": (4.0, 20.0, 5.0, 0.2)}
+PRICES = {"claude-sonnet-5-6": (2.0, 10.0, 2.5, 0.1), "claude-opus-5-6": (4.0, 20.0, 5.0, 0.2)}
 
 SYSTEM = """\
 You help someone research private credit holdings reported by business development \
@@ -104,7 +103,7 @@ equity are not screened for price.
         return json.dumps(review(portfolio, prior, cik))
 
     tools.append(fund_review)
-    if not hasattr(portfolio, "loan_history"):
+    if not isinstance(portfolio, Stored):
         return tools
 
     @beta_tool
@@ -126,9 +125,13 @@ repayments, sales or restructurings.
 def cost(usage, model: str) -> float:
     """Dollar cost of one response at list price."""
     prices = PRICES[model]
-    tokens = (usage.input_tokens, usage.output_tokens,
-              usage.cache_creation_input_tokens or 0, usage.cache_read_input_tokens or 0)
-    return sum(n * price for n, price in zip(tokens, prices)) / 1_000_000
+    tokens = (
+        usage.input_tokens,
+        usage.output_tokens,
+        usage.cache_creation_input_tokens or 0,
+        usage.cache_read_input_tokens or 0,
+    )
+    return sum(n * price for n, price in zip(tokens, prices, strict=True)) / 1_000_000
 
 
 def connect():
@@ -141,7 +144,7 @@ def connect():
 
 
 def _ask_on_plan(tools: list, messages: list, model: str, used: dict | None) -> str:
-    from private_credit import plan
+    from private_credit.agent import plan
 
     lookups = []
     result = plan.run(plan.as_prompt(messages), SYSTEM, model, tools, lookups=lookups)
@@ -150,12 +153,12 @@ def _ask_on_plan(tools: list, messages: list, model: str, used: dict | None) -> 
     if result.stop_reason not in (None, "end_turn"):
         messages.pop()
         return f"No answer (stopped: {result.stop_reason})."
-    messages.append({"role": "assistant", "content": result.result})
-    return result.result
+    answer = result.result or ""
+    messages.append({"role": "assistant", "content": answer})
+    return answer
 
 
-def ask(client, tools: list, messages: list, model: str = MODEL,
-        used: dict | None = None) -> str:
+def ask(client, tools: list, messages: list, model: str = MODEL, used: dict | None = None) -> str:
     """Run one question to completion and record the exchange in messages.
 
     If used is given, the lookups made and the dollar cost are put in it.
@@ -164,10 +167,16 @@ def ask(client, tools: list, messages: list, model: str = MODEL,
     if client is None:
         return _ask_on_plan(tools, messages, model, used)
     runner = client.beta.messages.tool_runner(
-        model=model, max_tokens=16000, system=SYSTEM, tools=tools, messages=list(messages),
-        output_config={"effort": "medium"}, max_iterations=12,
+        model=model,
+        max_tokens=16000,
+        system=SYSTEM,
+        tools=tools,
+        messages=list(messages),
+        output_config={"effort": "medium"},
+        max_iterations=12,
         cache_control={"type": "ephemeral"},
-        betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
     )
     message, spent, lookups = None, 0.0, []
     for message in runner:

@@ -2,7 +2,7 @@
 
 import json
 
-from private_credit.portfolio import Portfolio
+from private_credit.store.portfolio import Portfolio
 
 ASK = """\
 This question is about one flag from a review of {fund}, quarter ended {period}. \
@@ -20,8 +20,13 @@ def fund_choices(portfolio: Portfolio) -> dict[str, str]:
 
 def question_about(result: dict, flag: dict, question: str) -> str:
     """A first question about a flag, with the flag attached."""
-    return ASK.format(fund=result["name"], period=result["period"], check=result["filing_check"],
-                      flag=json.dumps(flag), question=question)
+    return ASK.format(
+        fund=result["name"],
+        period=result["period"],
+        check=result["filing_check"],
+        flag=json.dumps(flag),
+        question=question,
+    )
 
 
 def _quarters(history: dict, label: str) -> list[dict]:
@@ -37,8 +42,9 @@ def loan_view(portfolio, cik: str, flag: dict) -> dict:
     mine = _quarters(portfolio.loan_history(cik, flag["company_key"]), flag["label_as_filed"])
     others = {}
     for peer in flag["peers"]:
-        found = _quarters(portfolio.loan_history(peer["cik"], flag["company_key"]),
-                          peer["label_as_filed"])
+        found = _quarters(
+            portfolio.loan_history(peer["cik"], flag["company_key"]), peer["label_as_filed"]
+        )
         if found:
             others[peer["lender"]] = found
     return {"quarters": mine, "peers": others}
@@ -57,9 +63,15 @@ def mark_points(fund: str, view: dict) -> list[dict]:
             if q.get("mark") is None:
                 run += 1
             else:
-                points.append({"lender": lender, "this_fund": lender == fund,
-                               "quarter": q["quarter"], "mark": q["mark"],
-                               "run": f"{lender} {run}"})
+                points.append(
+                    {
+                        "lender": lender,
+                        "this_fund": lender == fund,
+                        "quarter": q["quarter"],
+                        "mark": q["mark"],
+                        "run": f"{lender} {run}",
+                    }
+                )
     return points
 
 
@@ -79,8 +91,15 @@ def history_rows(quarters: list[dict]) -> list[dict]:
             notes.append("joined to the quarter before by our guess that terms changed")
         if q.get("filing_check", "reconciles") != "reconciles":
             notes.append(f"filing {q['filing_check']}")
-        rows.append({"Quarter": q["quarter"], "Mark": q.get("mark"), "Owed": q.get("principal"),
-                     "Fair value": q.get("fair_value"),
-                     "Non-accrual": "yes" if q.get("non_accrual") else "",
-                     "Notes": "; ".join(notes), "Filing": q.get("filing_url", "")})
+        rows.append(
+            {
+                "Quarter": q["quarter"],
+                "Mark": q.get("mark"),
+                "Owed": q.get("principal"),
+                "Fair value": q.get("fair_value"),
+                "Non-accrual": "yes" if q.get("non_accrual") else "",
+                "Notes": "; ".join(notes),
+                "Filing": q.get("filing_url", ""),
+            }
+        )
     return rows
