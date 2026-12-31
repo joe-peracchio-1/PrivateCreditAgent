@@ -56,6 +56,14 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(flag["reasons"], ["mark fell", "marked unlike other managers"])
         self.assertEqual((flag["change"], flag["gap_to_peers"]), (-17.0, -18.0))
 
+    def test_a_low_mark_is_flagged_even_when_it_has_not_moved(self):
+        def reasons(value):
+            before = [loan("ALPHA FUND", value, "1", period=JUNE)]
+            flags = run([loan("ALPHA FUND", value, "1")], before)["flags"]
+            return [f["reasons"] for f in flags]
+
+        self.assertEqual((reasons(79.9), reasons(80.0)), ([["marked under 80"]], []))
+
     def test_same_manager_is_not_a_peer(self):
         result = run([loan("GOLDMAN SACHS FUND", 80.0, "1"), loan("WEST BAY BDC", 98.0, "2")], [])
         self.assertEqual((result["with_peers"], result["flags"]), (0, []))
@@ -187,7 +195,7 @@ class ReviewTest(unittest.TestCase):
         [flag] = run([loan("ALPHA FUND", 0.0, "1")], [loan("ALPHA FUND", 80.0, "1", period=JUNE)])[
             "flags"
         ]
-        self.assertEqual((flag["mark"], flag["reasons"]), (0.0, ["mark fell"]))
+        self.assertEqual((flag["mark"], flag["reasons"]), (0.0, ["mark fell", "marked under 80"]))
 
     def test_undrawn_line_does_not_look_like_a_fall(self):
         drawn = loan("ALPHA FUND", 98.0, "1")

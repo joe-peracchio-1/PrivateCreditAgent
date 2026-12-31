@@ -103,7 +103,7 @@ for a quarter is not linked across the gap.
 
 This changes some answers, so it comes **after** the switch has been checked.
 
-**3. Flags are not stored.** The thresholds (3 and 5 points) are still guesses, so
+**3. Flags are not stored.** The thresholds may still change, so
 flags are worked out from the tables each time.
 
 **4. Rebuild, never edit.** The database is rebuilt from the downloaded files

@@ -18,6 +18,7 @@ QUOTAS = {
     "still on non-accrual": 4,
     "mark fell": 10,
     "marked unlike other managers": 8,
+    "marked under 80": 6,
 }
 PER_FUND = 2  # so that one fund's habits do not dominate
 SEED = 2026

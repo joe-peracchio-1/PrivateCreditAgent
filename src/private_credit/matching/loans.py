@@ -42,6 +42,7 @@ _RANKS = [
         ("subordinated", r"subordinat|mezzanine|\bunsecured"),
         ("other debt", r"\bother debt\b"),
         ("second lien", r"\b(second|2nd)[- ]lien"),
+        ("third out", r"\b(third|3rd)[- ]out\b"),
         ("last out", r"\b(last|second)[- ]out\b"),
         ("first out", r"\bfirst[- ]out\b"),
     )
