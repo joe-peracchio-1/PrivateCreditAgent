@@ -8,7 +8,7 @@ labels of the rows under it and its value is their sum.
 import re
 from collections import defaultdict
 
-from private_credit.borrowers import borrower_key, extract_borrower
+from private_credit.matching.borrowers import borrower_key, extract_borrower
 
 
 def _words(label: str) -> str:
@@ -34,6 +34,7 @@ def drop_repeats(holdings: list) -> list:
     schedule, usually without cost and sometimes with the label worded
     differently. The row that carries a cost is kept.
     """
+
     def name(h):
         return borrower_key(extract_borrower(h.label) or "") or _words(h.label)
 
@@ -47,7 +48,7 @@ def drop_repeats(holdings: list) -> list:
 
 
 # Labels used by the schedules that list affiliated companies again.
-_AFFILIATE = re.compile(r"affiliat|\bcontrol(led)? investments|\[member\]", re.I)
+_AFFILIATE = re.compile(r"affiliat|\bcontrol(led)? investments|\[member\]", re.IGNORECASE)
 
 
 def drop_restatements(holdings: list) -> list:
@@ -57,15 +58,21 @@ def drop_restatements(holdings: list) -> list:
     it sits in an affiliate schedule, or if the same company is listed with a
     cost elsewhere in the filing.
     """
+
     def name(h):
         return h.accession, borrower_key(extract_borrower(h.label) or "") or _words(h.label)
 
     priced = {name(h) for h in holdings if h.cost is not None}
     # A filing that gives no cost at all has no way to tell the schedules apart.
     with_cost = {h.accession for h in holdings if h.cost is not None}
-    return [h for h in holdings
-            if h.cost is not None or h.principal is not None or h.accession not in with_cost
-            or not (_AFFILIATE.search(h.label) or name(h) in priced)]
+    return [
+        h
+        for h in holdings
+        if h.cost is not None
+        or h.principal is not None
+        or h.accession not in with_cost
+        or not (_AFFILIATE.search(h.label) or name(h) in priced)
+    ]
 
 
 def drop_totals(holdings: list) -> list:
@@ -81,8 +88,11 @@ def drop_totals(holdings: list) -> list:
             row = rows[i]
             if row.principal is not None or not row.fair_value:
                 continue  # a row with principal is a loan, never a total
-            under = [j for j in range(len(rows))
-                     if j != i and id(rows[j]) not in totals and words[i] in words[j]]
+            under = [
+                j
+                for j in range(len(rows))
+                if j != i and id(rows[j]) not in totals and words[i] in words[j]
+            ]
             if not under:
                 continue
             gap = abs(sum(rows[j].fair_value for j in under) - row.fair_value)
@@ -94,7 +104,9 @@ def drop_totals(holdings: list) -> list:
 
 # Words that show a label names a company, even where the borrower can't be read out of it.
 _COMPANY = re.compile(
-    r"\b(inc|llc|l\.l\.c|ltd|limited|lp|l\.p|corp|corporation|holdings|holdco|topco|gmbh|sarl)\b", re.I)
+    r"\b(inc|llc|l\.l\.c|ltd|limited|lp|l\.p|corp|corporation|holdings|holdco|topco|gmbh|sarl)\b",
+    re.IGNORECASE,
+)
 
 
 def drop_nameless(holdings: list) -> list:
@@ -103,9 +115,13 @@ def drop_nameless(holdings: list) -> list:
     A row with a cost that names a company is kept: it is often an equity stake
     described in a long label.
     """
-    return [h for h in holdings
-            if h.principal is not None or extract_borrower(h.label)
-            or (h.cost is not None and _COMPANY.search(h.label))]
+    return [
+        h
+        for h in holdings
+        if h.principal is not None
+        or extract_borrower(h.label)
+        or (h.cost is not None and _COMPANY.search(h.label))
+    ]
 
 
 def clean(holdings: list) -> list:

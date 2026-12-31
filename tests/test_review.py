@@ -2,18 +2,41 @@ import unittest
 from dataclasses import replace
 from datetime import date
 
-from private_credit.holdings import Holding
-from private_credit.portfolio import Portfolio
-from private_credit.review import _mark, funded, lien_as_stated, review
+from private_credit.ingest.holdings import Holding
+from private_credit.matching.loans import funded, lien_as_stated, stake_mark
+from private_credit.matching.review import review
+from private_credit.store.portfolio import Portfolio
 
 
-def loan(filer, value, cik, principal=100.0, cost=99.0, period=date(2026, 9, 30),
-         non_accrual=None, maturity="2030-01-01", label="Term Loan"):
-    return Holding(cik=cik, filer=filer, accession=f"a{cik}{period}", form="10-Q",
-                   period=period, filed=date(2026, 11, 1), label=f"Acme Holdings, LLC | {label}",
-                   fair_value=value, cost=cost, principal=principal, spread=0.05, rate=None,
-                   pik_rate=None, maturity=maturity, filing_url="u",
-                   non_accrual=non_accrual)
+def loan(
+    filer,
+    value,
+    cik,
+    principal=100.0,
+    cost=99.0,
+    period=date(2026, 9, 30),
+    non_accrual=None,
+    maturity="2030-01-01",
+    label="Term Loan",
+):
+    return Holding(
+        cik=cik,
+        filer=filer,
+        accession=f"a{cik}{period}",
+        form="10-Q",
+        period=period,
+        filed=date(2026, 11, 1),
+        label=f"Acme Holdings, LLC | {label}",
+        fair_value=value,
+        cost=cost,
+        principal=principal,
+        spread=0.05,
+        rate=None,
+        pik_rate=None,
+        maturity=maturity,
+        filing_url="u",
+        non_accrual=non_accrual,
+    )
 
 
 JUNE = date(2026, 6, 30)
@@ -25,8 +48,10 @@ def run(current, prior):
 
 class ReviewTest(unittest.TestCase):
     def test_flags_a_fall_and_a_gap_to_another_manager(self):
-        result = run([loan("ALPHA FUND", 80.0, "1"), loan("BETA FUND", 98.0, "2")],
-                     [loan("ALPHA FUND", 97.0, "1", period=JUNE)])
+        result = run(
+            [loan("ALPHA FUND", 80.0, "1"), loan("BETA FUND", 98.0, "2")],
+            [loan("ALPHA FUND", 97.0, "1", period=JUNE)],
+        )
         [flag] = result["flags"]
         self.assertEqual(flag["reasons"], ["mark fell", "marked unlike other managers"])
         self.assertEqual((flag["change"], flag["gap_to_peers"]), (-17.0, -18.0))
@@ -36,26 +61,50 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual((result["with_peers"], result["flags"]), (0, []))
 
     def test_one_managers_funds_count_once(self):
-        [flag] = run([loan("ALPHA FUND", 80.0, "1"), loan("NORTH HAVEN A", 99.0, "2"),
-                      loan("NORTH HAVEN B", 99.0, "3"), loan("T SERIES BDC", 99.0, "4"),
-                      loan("BETA FUND", 91.0, "5")], [])["flags"]
+        [flag] = run(
+            [
+                loan("ALPHA FUND", 80.0, "1"),
+                loan("NORTH HAVEN A", 99.0, "2"),
+                loan("NORTH HAVEN B", 99.0, "3"),
+                loan("T SERIES BDC", 99.0, "4"),
+                loan("BETA FUND", 91.0, "5"),
+            ],
+            [],
+        )["flags"]
         self.assertEqual((flag["peer_median"], flag["peer_managers"]), (95.0, 2))
 
     def test_second_lien_is_not_compared_with_first_lien(self):
-        result = run([loan("ALPHA FUND", 80.0, "1", label="Second Lien Term Loan"),
-                      loan("BETA FUND", 98.0, "2", label="First Lien Term Loan")], [])
+        result = run(
+            [
+                loan("ALPHA FUND", 80.0, "1", label="Second Lien Term Loan"),
+                loan("BETA FUND", 98.0, "2", label="First Lien Term Loan"),
+            ],
+            [],
+        )
         self.assertEqual(result["with_peers"], 0)
 
     def test_undated_lender_joins_when_there_is_one_maturity(self):
-        [flag] = run([loan("ALPHA FUND", 80.0, "1", maturity="2030-01-18"),
-                      loan("BETA FUND", 98.0, "2", maturity=None),
-                      loan("GAMMA FUND", 98.0, "3", maturity="2030-01-31")], [])["flags"]
-        self.assertEqual([p["match"] for p in flag["peers"]],
-                         ["maturity not reported", "same maturity"])
+        [flag] = run(
+            [
+                loan("ALPHA FUND", 80.0, "1", maturity="2030-01-18"),
+                loan("BETA FUND", 98.0, "2", maturity=None),
+                loan("GAMMA FUND", 98.0, "3", maturity="2030-01-31"),
+            ],
+            [],
+        )["flags"]
+        self.assertEqual(
+            [p["match"] for p in flag["peers"]], ["maturity not reported", "same maturity"]
+        )
 
     def test_undated_lender_is_left_out_when_maturities_differ(self):
-        result = run([loan("ALPHA FUND", 80.0, "1"), loan("BETA FUND", 98.0, "2", maturity=None),
-                      loan("GAMMA FUND", 98.0, "3", maturity="2032-05-01")], [])
+        result = run(
+            [
+                loan("ALPHA FUND", 80.0, "1"),
+                loan("BETA FUND", 98.0, "2", maturity=None),
+                loan("GAMMA FUND", 98.0, "3", maturity="2032-05-01"),
+            ],
+            [],
+        )
         self.assertEqual(result["with_peers"], 0)
 
     def test_a_lot_in_another_currency_does_not_move_the_peer_mark(self):
@@ -72,10 +121,14 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(result["flags"], [])
 
     def test_cash_spread_plus_pik_matches_a_total_spread(self):
-        total = replace(loan("ALPHA FUND", 73.0, "1", label="Term Loan (Incl. 4.50% PIK)"),
-                        spread=0.075, rate=0.1117)
-        cash = replace(loan("BETA FUND", 90.0, "2", label="Term Loan + 4.50% PIK"),
-                       spread=0.03, rate=0.114)
+        total = replace(
+            loan("ALPHA FUND", 73.0, "1", label="Term Loan (Incl. 4.50% PIK)"),
+            spread=0.075,
+            rate=0.1117,
+        )
+        cash = replace(
+            loan("BETA FUND", 90.0, "2", label="Term Loan + 4.50% PIK"), spread=0.03, rate=0.114
+        )
         [flag] = run([total, cash], [])["flags"]
         self.assertEqual(flag["gap_to_peers"], -17.0)
 
@@ -95,11 +148,18 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(result["with_peers"], 0)
 
     def test_maturities_a_month_apart_match_and_two_do_not(self):
-        [flag] = run([loan("ALPHA FUND", 80.0, "1", maturity="2026-12-22"),
-                      loan("BETA FUND", 98.0, "2", maturity="2027-01-22"),
-                      loan("GAMMA FUND", 60.0, "3", maturity="2027-02-22")], [])["flags"]
-        self.assertEqual([(p["lender"], p["match"]) for p in flag["peers"]],
-                         [("BETA FUND", "maturity a month apart")])
+        [flag] = run(
+            [
+                loan("ALPHA FUND", 80.0, "1", maturity="2026-12-22"),
+                loan("BETA FUND", 98.0, "2", maturity="2027-01-22"),
+                loan("GAMMA FUND", 60.0, "3", maturity="2027-02-22"),
+            ],
+            [],
+        )["flags"]
+        self.assertEqual(
+            [(p["lender"], p["match"]) for p in flag["peers"]],
+            [("BETA FUND", "maturity a month apart")],
+        )
 
     def test_equity_and_undrawn_commitments_are_not_loans(self):
         good = loan("ALPHA FUND", 98.0, "1")
@@ -109,8 +169,13 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(result["flags"], [])
 
     def test_a_flag_lists_every_piece_and_does_not_assume_first_lien(self):
-        [flag] = run([loan("ALPHA FUND", 0.0, "1", label="Other Debt", non_accrual="x"),
-                      loan("ALPHA FUND", 98.0, "1")], [])["flags"]
+        [flag] = run(
+            [
+                loan("ALPHA FUND", 0.0, "1", label="Other Debt", non_accrual="x"),
+                loan("ALPHA FUND", 98.0, "1"),
+            ],
+            [],
+        )["flags"]
         self.assertEqual(flag["lien"], "other debt")
         self.assertEqual([p["in_flag"] for p in flag["pieces"]], [True, False])
 
@@ -119,8 +184,9 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(lien_as_stated("Acme | One stop 1"), "unitranche")
 
     def test_a_reported_zero_is_a_mark(self):
-        [flag] = run([loan("ALPHA FUND", 0.0, "1")],
-                     [loan("ALPHA FUND", 80.0, "1", period=JUNE)])["flags"]
+        [flag] = run([loan("ALPHA FUND", 0.0, "1")], [loan("ALPHA FUND", 80.0, "1", period=JUNE)])[
+            "flags"
+        ]
         self.assertEqual((flag["mark"], flag["reasons"]), (0.0, ["mark fell"]))
 
     def test_undrawn_line_does_not_look_like_a_fall(self):
@@ -130,8 +196,10 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(result["flags"], [])
 
     def test_reports_new_non_accrual_even_for_a_discounted_loan(self):
-        result = run([loan("ALPHA FUND", 30.0, "1", cost=40.0, non_accrual="Non-accrual.")],
-                     [loan("ALPHA FUND", 35.0, "1", cost=40.0, period=JUNE)])
+        result = run(
+            [loan("ALPHA FUND", 30.0, "1", cost=40.0, non_accrual="Non-accrual.")],
+            [loan("ALPHA FUND", 35.0, "1", cost=40.0, period=JUNE)],
+        )
         [flag] = result["flags"]
         self.assertEqual(flag["reasons"], ["newly on non-accrual"])
         self.assertIsNone(flag["mark"])
@@ -144,22 +212,25 @@ class ReviewTest(unittest.TestCase):
 
     def test_an_accruing_lot_does_not_give_the_earlier_non_accrual_mark(self):
         def lots(period):
-            return [loan("ALPHA FUND", 100.0, "1", period=period),
-                    loan("ALPHA FUND", 27.0, "1", cost=80.0, period=period, non_accrual="n")]
+            return [
+                loan("ALPHA FUND", 100.0, "1", period=period),
+                loan("ALPHA FUND", 27.0, "1", cost=80.0, period=period, non_accrual="n"),
+            ]
 
         [flag] = run(lots(date(2026, 9, 30)), lots(JUNE))["flags"]
         self.assertEqual((flag["mark"], flag["prior_mark"]), (None, None))
 
     def test_a_written_down_loan_is_priced_though_it_cost_far_more(self):
         self.assertTrue(funded(loan("A", 10.0, "1", principal=100.0, cost=270.0)))
-        self.assertFalse(funded(loan("A", 90.0, "1", principal=100.0, cost=270.0,
-                                     label="Term Loan SONIA + 5%")))
+        self.assertFalse(
+            funded(loan("A", 90.0, "1", principal=100.0, cost=270.0, label="Term Loan SONIA + 5%"))
+        )
         self.assertFalse(funded(loan("A", 110.0, "1", principal=100.0, cost=130.0)))
 
     def test_a_small_side_line_does_not_stand_for_the_loan(self):
         side = loan("A", 1.0, "1", principal=1.0, cost=1.0, non_accrual="stopped")
         unpriced = loan("A", 10.0, "1", principal=100.0, cost=50.0)
-        self.assertIsNone(_mark([side, unpriced]))
+        self.assertIsNone(stake_mark([side, unpriced]))
 
     def test_refuses_quarters_in_the_wrong_order(self):
         with self.assertRaises(ValueError):

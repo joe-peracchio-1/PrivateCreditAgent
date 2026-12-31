@@ -1,9 +1,8 @@
-import unittest
-
 import tempfile
+import unittest
 from pathlib import Path
 
-from private_credit.flag_sample import pick, unseen
+from private_credit.evaluation.flag_sample import pick, unseen
 
 
 def flag(cik, *reasons):

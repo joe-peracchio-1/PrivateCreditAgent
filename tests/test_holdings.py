@@ -4,13 +4,20 @@ import zipfile
 from datetime import date
 from pathlib import Path
 
-from private_credit import holdings as h
+from private_credit.ingest import holdings as h
 
 BASE = {
-    "adsh": "0000000001-26-000001", "cik": "1", "name": "EXAMPLE BDC",
-    "ddate": "2026-09-30", "period": "2026-09-30", "filed": "2026-11-10",
-    "form": "10-Q", "inlineurl": "https://example.test/filing",
-    h.IDENTIFIER: "Acme, LLC | First lien", h.ISSUER: "", h.FAIR_VALUE: "95.0",
+    "adsh": "0000000001-26-000001",
+    "cik": "1",
+    "name": "EXAMPLE BDC",
+    "ddate": "2026-09-30",
+    "period": "2026-09-30",
+    "filed": "2026-11-10",
+    "form": "10-Q",
+    "inlineurl": "https://example.test/filing",
+    h.IDENTIFIER: "Acme, LLC | First lien",
+    h.ISSUER: "",
+    h.FAIR_VALUE: "95.0",
     h.PRINCIPAL: "100.0",
 }
 
@@ -56,11 +63,12 @@ class LoadHoldingsTest(unittest.TestCase):
             load(BASE, columns=columns)
 
 
-
 class IssuerOnlyTest(unittest.TestCase):
     def test_drops_a_stray_issuer_only_line(self):
-        rows = [BASE | {h.IDENTIFIER: f"Borrower {n}, LLC | Loan", h.FAIR_VALUE: f"{n}.0"}
-                for n in range(1, 5)]
+        rows = [
+            BASE | {h.IDENTIFIER: f"Borrower {n}, LLC | Loan", h.FAIR_VALUE: f"{n}.0"}
+            for n in range(1, 5)
+        ]
         rows.append(BASE | {h.IDENTIFIER: "", h.ISSUER: "Borrower 1, LLC"})
         self.assertEqual(len(load(*rows)), 4)
 
@@ -68,8 +76,10 @@ class IssuerOnlyTest(unittest.TestCase):
 class SkipRowsTest(unittest.TestCase):
     def test_skips_joint_venture_and_breakdown_rows(self):
         columns = (*BASE, h.SUBSIDIARY, h.BREAKDOWNS[0])
-        rows = [BASE | {h.SUBSIDIARY: "Example JV [Member]"},
-                BASE | {h.IDENTIFIER: "First Lien [Member]", h.BREAKDOWNS[0]: "Chemicals"}]
+        rows = [
+            BASE | {h.SUBSIDIARY: "Example JV [Member]"},
+            BASE | {h.IDENTIFIER: "First Lien [Member]", h.BREAKDOWNS[0]: "Chemicals"},
+        ]
         self.assertEqual(load(*rows, columns=columns), [])
 
 

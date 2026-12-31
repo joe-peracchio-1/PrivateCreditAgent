@@ -1,3 +1,10 @@
+[build-system]
+requires = ["uv_build>=0.9,<1"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "private_credit"
+
 [project]
 name = "private-credit-agent"
 version = "0.1.0"
@@ -11,4 +18,29 @@ dependencies = [
     "marimo>=0.26.1",
     "polars>=2.2.0",
     "pyarrow>=27.0.0",
+    "pydantic>=2",
 ]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.8",
+    "ty>=1.5.0",
+]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["bdc_test"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "FURB", "PL", "BLE", "RUF"]
+# Off: size and magic-number limits, which would force splits that do not make the rules
+# clearer; long lines, which are prompts and phrase lists once formatted; and imports
+# inside a function, used to load a client only when it is needed.
+ignore = ["E501", "PLC0415", "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917", "PLR2004"]
+
+[tool.ruff.lint.per-file-ignores]
+# A marimo cell shows its last expression and ends in a bare return.
+"apps/*" = ["B018", "PLR1711"]
+
+[tool.ty.src]
+exclude = ["bdc_test"]

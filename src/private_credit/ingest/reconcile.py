@@ -6,8 +6,9 @@ import sys
 import zipfile
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from pathlib import Path
 
-from private_credit.holdings import load_holdings
+from private_credit.ingest.holdings import load_holdings
 
 # Tags a filing may use for the value of its whole portfolio, best first.
 TOTAL_TAGS = ("InvestmentOwnedAtFairValue", "InvestmentsFairValueDisclosure", "Investments")
@@ -18,18 +19,25 @@ def _table(archive: zipfile.ZipFile, name: str):
     return csv.DictReader(text, delimiter="\t", quoting=csv.QUOTE_NONE)
 
 
-def reported_totals(zip_path: str) -> dict[str, float]:
+def reported_totals(zip_path: str | Path) -> dict[str, float]:
     csv.field_size_limit(10**9)
     with zipfile.ZipFile(zip_path) as archive:
-        periods = {r["adsh"]: r["period"].replace("-", "")
-                   for r in _table(archive, "datasets/sub.tsv")}
+        periods = {
+            r["adsh"]: r["period"].replace("-", "") for r in _table(archive, "datasets/sub.tsv")
+        }
         found = defaultdict(dict)
         for row in _table(archive, "datasets/num.tsv"):
-            if (row["tag"] in TOTAL_TAGS and not row["segments"] and row["value"]
-                    and row["ddate"].replace("-", "") == periods.get(row["adsh"])):
+            if (
+                row["tag"] in TOTAL_TAGS
+                and not row["segments"]
+                and row["value"]
+                and row["ddate"].replace("-", "") == periods.get(row["adsh"])
+            ):
                 found[row["adsh"]][row["tag"]] = float(row["value"])
-    return {filing: next(values[t] for t in TOTAL_TAGS if t in values)
-            for filing, values in found.items()}
+    return {
+        filing: next(values[t] for t in TOTAL_TAGS if t in values)
+        for filing, values in found.items()
+    }
 
 
 def band(ratio: float) -> str:
@@ -53,7 +61,11 @@ class Check:
     def status(self) -> str:
         if not self.reported:
             return "unverified"
-        return "reconciles" if band(self.loaded / self.reported) == "within 1%" else "does not reconcile"
+        return (
+            "reconciles"
+            if band(self.loaded / self.reported) == "within 1%"
+            else "does not reconcile"
+        )
 
 
 def checks(holdings, totals: dict[str, float]) -> dict[str, Check]:
@@ -69,8 +81,12 @@ def main() -> None:
         result = ratios(load_holdings(path), reported_totals(path))
         print(f"{path}: {len(result)} filings compared")
         counts = Counter(map(band, result.values()))
-        for name in ("within 1%", "over by 1-10%", "over by more than 10%",
-                     "under by more than 1%"):
+        for name in (
+            "within 1%",
+            "over by 1-10%",
+            "over by more than 10%",
+            "under by more than 1%",
+        ):
             print(f"  {name}: {counts[name]}")
 
 

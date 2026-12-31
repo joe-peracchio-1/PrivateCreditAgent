@@ -1,6 +1,6 @@
 """Have Claude explain the most serious flags from a fund review.
 
-    PYTHONPATH=src uv run python -m private_credit.explain CIK [how_many]
+    uv run python -m private_credit.agent.explain CIK [how_many]
 
 Each explanation costs a few cents.
 """
@@ -8,9 +8,9 @@ Each explanation costs a few cents.
 import json
 import sys
 
-from private_credit.agent import ask, build_tools, connect
-from private_credit.database import open_quarters
-from private_credit.review import review
+from private_credit.agent.chat import ask, build_tools, connect
+from private_credit.matching.review import review
+from private_credit.store.database import open_quarters
 
 REQUEST = """\
 Explain this flag from a fund review to someone new to private credit. Use the tools \
@@ -34,8 +34,12 @@ Flag:
 
 def request(result: dict, flag: dict) -> str:
     """The question put to the agent about one flag from a review result."""
-    return REQUEST.format(fund=result["name"], period=result["period"],
-                          check=result["filing_check"], flag=json.dumps(flag))
+    return REQUEST.format(
+        fund=result["name"],
+        period=result["period"],
+        check=result["filing_check"],
+        flag=json.dumps(flag),
+    )
 
 
 def main() -> None:

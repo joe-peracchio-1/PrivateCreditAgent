@@ -1,8 +1,8 @@
 import json
 import unittest
 
-from private_credit.review import review
-from private_credit.scenarios import SCENARIOS, missing_figures, portfolio
+from private_credit.evaluation.scenarios import SCENARIOS, missing_figures, portfolio
+from private_credit.matching.review import review
 
 
 class ScenariosTest(unittest.TestCase):

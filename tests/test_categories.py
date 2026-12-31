@@ -1,6 +1,6 @@
 import unittest
 
-from private_credit.categories import learn_categories
+from private_credit.matching.categories import learn_categories
 
 NAMES = ["Alpha Labs, LLC", "Bravo Foods, Inc.", "Charlie Systems, LLC"]
 

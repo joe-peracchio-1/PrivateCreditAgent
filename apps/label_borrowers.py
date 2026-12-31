@@ -6,18 +6,16 @@ app = marimo.App(width="medium")
 
 @app.cell
 def _():
-    import sys
     from html import escape
     from pathlib import Path
 
     import marimo as mo
 
     root = Path(__file__).resolve().parent.parent
-    sys.path.insert(0, str(root / "src"))
 
-    from private_credit.labeling import next_blank, read_sample, save_sample, set_answer
+    from private_credit.evaluation.labeling import next_blank, read_sample, save_sample, set_answer
 
-    path = Path(mo.cli_args().get("file") or root / "evaluation" / "borrower_sample_3.csv")
+    path = Path(str(mo.cli_args().get("file") or root / "evaluation" / "borrower_sample_3.csv"))
     return escape, mo, next_blank, path, read_sample, save_sample, set_answer
 
 
@@ -67,12 +65,25 @@ def _(
     def move(step):
         set_position((position + step) % get_sample().height)
 
-    right = mo.ui.button(label="Right", kind="success", on_click=lambda _: answer("y"),
-                         keyboard_shortcut="Ctrl-y", tooltip="Ctrl+Y")
-    none = mo.ui.button(label="No borrower", kind="warn", on_click=lambda _: answer("none"),
-                        keyboard_shortcut="Ctrl-e", tooltip="Ctrl+E")
-    fix = mo.ui.button(label="Save correct name", kind="danger",
-                       on_click=lambda _: name_box.value.strip() and answer(name_box.value))
+    right = mo.ui.button(
+        label="Right",
+        kind="success",
+        on_click=lambda _: answer("y"),
+        keyboard_shortcut="Ctrl-y",
+        tooltip="Ctrl+Y",
+    )
+    none = mo.ui.button(
+        label="No borrower",
+        kind="warn",
+        on_click=lambda _: answer("none"),
+        keyboard_shortcut="Ctrl-e",
+        tooltip="Ctrl+E",
+    )
+    fix = mo.ui.button(
+        label="Save correct name",
+        kind="danger",
+        on_click=lambda _: name_box.value.strip() and answer(name_box.value),
+    )
     back = mo.ui.button(label="Previous", on_click=lambda _: move(-1))
     skip = mo.ui.button(label="Skip", on_click=lambda _: move(1))
     return back, fix, none, right, skip
@@ -84,14 +95,19 @@ def _(back, escape, fix, get_sample, mo, name_box, none, position, right, row, s
     _done = sum(bool(a) for a in _sample["correct"])
     _extracted = row["extracted"] or "(nothing extracted)"
     _status = f"Saved answer: `{saved}`" if saved else "Not answered yet"
+
     def _boxed(text):
         # Escaped so label text is never read as markup; wraps long lines.
-        return mo.Html(f'<div style="white-space: pre-wrap; font-family: monospace">{escape(text)}</div>')
+        return mo.Html(
+            f'<div style="white-space: pre-wrap; font-family: monospace">{escape(text)}</div>'
+        )
 
     mo.vstack(
         [
-            mo.md(f"**{_done} of {_sample.height} checked** · row {position + 1}"
-                  + (" · all done" if _done == _sample.height else "")),
+            mo.md(
+                f"**{_done} of {_sample.height} checked** · row {position + 1}"
+                + (" · all done" if _done == _sample.height else "")
+            ),
             mo.md(f"Filer: {row['filer']}"),
             _boxed(row["label"]),
             mo.md("Extracted borrower:"),

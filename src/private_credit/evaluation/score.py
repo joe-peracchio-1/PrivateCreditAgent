@@ -8,7 +8,7 @@ import sys
 
 import polars as pl
 
-from private_credit.borrowers import borrower_key, extract_borrower
+from private_credit.matching.borrowers import borrower_key, extract_borrower
 
 
 def score(sample: pl.DataFrame) -> tuple[int, list[dict[str, str]]]:

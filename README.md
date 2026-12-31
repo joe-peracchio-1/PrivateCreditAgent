@@ -14,15 +14,45 @@ page into `data/raw/`. The data is not committed.
 Uses Python 3.13+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-PYTHONPATH=src uv run python -m unittest discover -s tests
-PYTHONPATH=src uv run python -m private_credit.holdings data/raw/2026_11_bdc.zip
+uv sync
+uv run python -m private_credit.ingest.holdings data/raw/2026_11_bdc.zip
+```
+
+## Layout
+
+| Folder under `src/private_credit/` | What it does |
+|---|---|
+| `ingest/` | Downloads filings and loads the holdings in them |
+| `matching/` | Names borrowers, matches loans across lenders and quarters, flags warning signs |
+| `store/` | Builds the database and answers lookups from it |
+| `agent/` | Asks Claude about the holdings |
+| `evaluation/` | Measures how often the rules and the agent are right |
+
+The marimo screens are in `apps/`, and hand-checked samples and results in `evaluation/`.
+
+## Development
+
+```bash
+uv run python -m unittest discover -s tests
+```
+
+```bash
+uv run ruff check
+```
+
+```bash
+uv run ruff format
+```
+
+```bash
+uv run ty check
 ```
 
 ## Borrower names
 
-`borrowers.py` pulls a name out of each free-text label using rules. Category
-phrases found in the data are listed in `learned_categories.txt`; rebuild it with
-`PYTHONPATH=src uv run python -m private_credit.categories data/raw/*.zip`.
+`matching/borrowers.py` pulls a name out of each free-text label using rules. Category
+phrases found in the data are listed in `matching/learned_categories.txt`; rebuild it with
+`uv run python -m private_credit.matching.categories data/raw/*.zip`.
 To measure
 it, check `evaluation/borrower_sample.csv` (100 random holdings) in the labeling
 app, which saves each answer to the `correct` column. Then score it:
@@ -30,10 +60,10 @@ app, which saves each answer to the `correct` column. Then score it:
 ```bash
 uv run marimo run apps/label_borrowers.py
 # opens sample 3; another one: add  -- --file evaluation/borrower_sample_2.csv
-PYTHONPATH=src uv run python -m private_credit.score evaluation/borrower_sample.csv
+uv run python -m private_credit.evaluation.score evaluation/borrower_sample.csv
 ```
 
-The sample was drawn with `private_credit.sample`. Once the rules have been
+The sample was drawn with `private_credit.evaluation.sample`. Once the rules have been
 changed to fix its mistakes, measure again on a fresh sample.
 
 ## Totals and repeats
@@ -43,7 +73,7 @@ holdings, industry slices, headings, repeated positions and totals. To compare
 what is left with each filing's own reported portfolio value:
 
 ```bash
-PYTHONPATH=src uv run python -m private_credit.reconcile data/raw/2026_11_bdc.zip
+uv run python -m private_credit.ingest.reconcile data/raw/2026_11_bdc.zip
 ```
 
 About two thirds of filings match within 1% (August: 108 of 164, November: 112 of
@@ -56,8 +86,8 @@ The data set leaves out much of what a filing's tables print, such as maturity a
 whether a line is a revolver. These two steps read it from the filing pages:
 
 ```bash
-PYTHONPATH=src uv run --env-file .env python -m private_credit.filings data/raw/2026_11_bdc.zip
-PYTHONPATH=src uv run python -m private_credit.extract data/raw/2026_11_bdc.zip
+uv run --env-file .env python -m private_credit.ingest.filings data/raw/2026_11_bdc.zip
+uv run python -m private_credit.ingest.extract data/raw/2026_11_bdc.zip
 ```
 
 The first saves each page, compressed, under `data/filings/`. SEC asks automated
@@ -78,7 +108,7 @@ set and from the filing pages, because data sets before mid-2026 carry very few.
 2025 and earlier, monthly ones since, all from SEC's BDC data sets page.
 
 ```bash
-PYTHONPATH=src uv run python -m private_credit.database data/raw/*.zip
+uv run python -m private_credit.store.database data/raw/*.zip
 ```
 
 The tables are described in `docs/database_design.md`.
@@ -101,12 +131,12 @@ bill an API key instead (as anything built for other people should), put it in
 
 ## Agent
 
-`agent.py` answers questions with Claude, using the lookups in `portfolio.py`.
+`agent/chat.py` answers questions with Claude, using the lookups in `store/portfolio.py`.
 Each result says whether its filing reconciles. It uses Claude Sonnet 5.6, on your
 claude.ai plan unless set to use an API key (see "Review app").
 
 ```bash
-PYTHONPATH=src uv run python -m private_credit.agent
+uv run python -m private_credit.agent.chat
 ```
 
 It is tested on made-up holdings with known right answers; see
@@ -114,7 +144,7 @@ It is tested on made-up holdings with known right answers; see
 
 ## Fund review
 
-`review.py` lists one fund's loans that are on non-accrual, whose mark fell more
+`matching/review.py` lists one fund's loans that are on non-accrual, whose mark fell more
 than 3 points since the prior quarter, or that sit more than 5 points from other
 managers' median. Each manager counts once, however many of its funds hold the
 loan. Loans are matched on company, repayment rank (second lien, subordinated and
@@ -125,10 +155,10 @@ positions agree that closely, and is labeled as such. Lots whose interest rate i
 more than 0.75 points from that of the fund's largest lot are left out as likely
 another currency. Some funds record only the cash spread and others cash plus
 PIK (interest added to the debt), so spreads that differ by exactly the PIK rate
-match, and rates are compared with and without it. Give the later data set, the earlier one and the fund's CIK:
+match, and rates are compared with and without it. Build the database first, then give the fund's CIK:
 
 ```bash
-PYTHONPATH=src uv run python -m private_credit.review 1920145
+uv run python -m private_credit.matching.review 1920145
 ```
 
 Prices are compared only where cost is within 10% of principal, which leaves out
@@ -136,7 +166,7 @@ undrawn commitments, foreign-currency principal and loans bought at a deep
 discount. A loan whose cost is far above what is owed, as after a write-down, is
 priced if its value is not above what is owed. On a non-accrual loan no mark is
 given when it would rest on under half of the amount owed. Non-accrual loans are
-listed regardless. `footnotes.py` reads that
+listed regardless. `ingest/footnotes.py` reads that
 status from the filing's footnotes in the data set.
 
 Checked by hand on two funds (Goldman Sachs Private Credit and BlackRock Private
@@ -151,7 +181,7 @@ Claude can take a fund's most serious flags and explain each: what the filings s
 possible reasons (marked as guesses), whether other lenders agree, and what to check.
 
 ```bash
-PYTHONPATH=src uv run python -m private_credit.explain 1920145 3
+uv run python -m private_credit.agent.explain 1920145 3
 ```
 
 The last number is how many flags to explain. With an API key each costs about five
@@ -159,11 +189,11 @@ cents.
 
 ## Checking flags by hand
 
-`flag_sample.py` draws flags of each kind from funds whose filings reconcile in
+`evaluation/flag_sample.py` draws flags of each kind from funds whose filings reconcile in
 both quarters, at most two per fund:
 
 ```bash
-PYTHONPATH=src uv run python -m private_credit.flag_sample \
+uv run python -m private_credit.evaluation.flag_sample \
     evaluation/flag_sample_2.csv \
     evaluation/flag_sample.csv
 ```
@@ -199,5 +229,5 @@ there are none) and `worth_a_look` (would you ask about it?) with yes, no or uns
 - False merges between companies are not checked.
 - One borrower can appear several times in a filing (different loans).
 - Non-accrual status is read from free-text footnotes, so wording can be missed.
-- Funds with one manager are grouped by a short hand-made list in `review.py`.
+- Funds with one manager are grouped by a short hand-made list in `matching/loans.py`.
 - A loan whose spread or maturity changed is not matched to the prior quarter.

@@ -5,8 +5,8 @@ from pathlib import Path
 
 import polars as pl
 
-from private_credit.borrowers import extract_borrower
-from private_credit.holdings import load_holdings
+from private_credit.ingest.holdings import load_holdings
+from private_credit.matching.borrowers import extract_borrower
 
 SIZE = 100
 SEED = 2026

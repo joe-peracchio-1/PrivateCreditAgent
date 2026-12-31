@@ -4,15 +4,14 @@ A phrase that appears before many different company names, where those names
 also appear on their own elsewhere, is a category and not part of a name. The
 result is saved to a text file so it can be read and corrected by hand.
 
-Rebuild with: python -m private_credit.categories data/raw/*.zip
+Rebuild with: python -m private_credit.matching.categories data/raw/*.zip
 """
 
 import sys
 from collections import defaultdict
-from pathlib import Path
 
-from private_credit import borrowers
-from private_credit.holdings import load_holdings
+from private_credit.ingest.holdings import load_holdings
+from private_credit.matching import borrowers
 
 MIN_NAMES = 3
 _NOT_CATEGORIES = {"the"}  # "The Acme Company" next to "Acme Company"
@@ -23,8 +22,10 @@ def learn_categories(labels: list[str], min_names: int = MIN_NAMES) -> list[str]
     # Names trusted as clean: a filer wrote them first, as their own segment.
     known = {
         key
-        for label, name in zip(labels, names)
-        if name and "|" in label and label.strip().startswith(name)
+        for label, name in zip(labels, names, strict=True)
+        if name
+        and "|" in label
+        and label.strip().startswith(name)
         and borrowers.has_suffix(name)
         and len((key := borrowers.borrower_key(name)).split()) >= 2
     }

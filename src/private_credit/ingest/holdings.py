@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from private_credit.totals import clean
+from private_credit.ingest.totals import clean
 
 IDENTIFIER = "Investment, Identifier Axis"
 ISSUER = "Investment, Issuer Name Axis"
@@ -23,8 +23,18 @@ MATURITY = "Investment Maturity Date"
 SUBSIDIARY = "Investment Company, Nonconsolidated Subsidiary Axis"
 BREAKDOWNS = ("Industry Sector Axis", "Investment Type Axis")
 
-REQUIRED = ("adsh", "cik", "name", "ddate", "period", "filed", "form", "inlineurl",
-            IDENTIFIER, FAIR_VALUE)
+REQUIRED = (
+    "adsh",
+    "cik",
+    "name",
+    "ddate",
+    "period",
+    "filed",
+    "form",
+    "inlineurl",
+    IDENTIFIER,
+    FAIR_VALUE,
+)
 
 
 @dataclass(frozen=True)
@@ -91,8 +101,11 @@ def _drop_unidentified(parsed: list[tuple[Holding, bool]]) -> list[Holding]:
     """
     lines = Counter(h.accession for h, _ in parsed)
     unnamed = Counter(h.accession for h, identified in parsed if not identified)
-    return [h for h, identified in parsed
-            if identified or unnamed[h.accession] >= 0.3 * lines[h.accession]]
+    return [
+        h
+        for h, identified in parsed
+        if identified or unnamed[h.accession] >= 0.3 * lines[h.accession]
+    ]
 
 
 def load_holdings(zip_path: str | Path) -> list[Holding]:

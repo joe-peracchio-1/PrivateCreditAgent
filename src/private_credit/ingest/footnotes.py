@@ -9,13 +9,17 @@ import io
 import re
 import zipfile
 from datetime import date, datetime
+from pathlib import Path
 
-_NON_ACCRUAL = re.compile(r"non[- ]?accru", re.I)
+_NON_ACCRUAL = re.compile(r"non[- ]?accru", re.IGNORECASE)
 # Denials, exclusions and accounting policy, none of which describe the position.
 _NOT_A_STATUS = re.compile(
-    r"\b(no|not|none|exclud\w*|includ\w*|net of|will|may|would|when|generally)\b", re.I)
-_DATE = re.compile(r"\b(January|February|March|April|May|June|July|August|September|October|"
-                   r"November|December) (\d{1,2}), (\d{4})")
+    r"\b(no|not|none|exclud\w*|includ\w*|net of|will|may|would|when|generally)\b", re.IGNORECASE
+)
+_DATE = re.compile(
+    r"\b(January|February|March|April|May|June|July|August|September|October|"
+    r"November|December) (\d{1,2}), (\d{4})"
+)
 _IDENTIFIER = re.compile(r"InvestmentIdentifierAxis\([^)]*\)=(.*?)(?:\(\w*\))?;(?=\w+Axis\(|$)")
 
 
@@ -37,23 +41,33 @@ def label_key(label: str) -> str:
     return label.replace('"', "").strip()
 
 
-def non_accrual_positions(zip_path: str) -> dict[tuple[str, str], str]:
+def non_accrual_positions(zip_path: str | Path) -> dict[tuple[str, str], str]:
     """Map (accession, label) to the footnote sentence, for current positions."""
     csv.field_size_limit(10**9)
     found = {}
     with zipfile.ZipFile(zip_path) as archive:
+
         def table(name):
-            text = io.TextIOWrapper(archive.open(name), encoding="utf-8",
-                                    errors="replace", newline="")
+            text = io.TextIOWrapper(
+                archive.open(name), encoding="utf-8", errors="replace", newline=""
+            )
             return csv.DictReader(text, delimiter="\t", quoting=csv.QUOTE_NONE)
 
-        periods = {r["adsh"]: date.fromisoformat(r["period"]) if "-" in r["period"]
-                   else datetime.strptime(r["period"], "%Y%m%d").date()
-                   for r in table("datasets/sub.tsv") if r["period"]}
+        periods = {
+            r["adsh"]: date.fromisoformat(r["period"])
+            if "-" in r["period"]
+            else datetime.strptime(r["period"], "%Y%m%d").date()
+            for r in table("datasets/sub.tsv")
+            if r["period"]
+        }
         for row in table("datasets/num.tsv"):
             period = periods.get(row["adsh"])
-            if (not period or not row["footnote"] or not _NON_ACCRUAL.search(row["footnote"])
-                    or row["ddate"].replace("-", "") != period.strftime("%Y%m%d")):
+            if (
+                not period
+                or not row["footnote"]
+                or not _NON_ACCRUAL.search(row["footnote"])
+                or row["ddate"].replace("-", "") != period.strftime("%Y%m%d")
+            ):
                 continue
             label = _IDENTIFIER.search(row["segments"])
             if label and (note := non_accrual_note(row["footnote"], period)):

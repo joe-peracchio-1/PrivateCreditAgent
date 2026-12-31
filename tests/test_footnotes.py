@@ -4,7 +4,7 @@ import zipfile
 from datetime import date
 from pathlib import Path
 
-from private_credit.footnotes import non_accrual_note, non_accrual_positions
+from private_credit.ingest.footnotes import non_accrual_note, non_accrual_positions
 
 PERIOD = date(2026, 9, 30)
 
@@ -16,10 +16,12 @@ class NoteTest(unittest.TestCase):
         self.assertIsNotNone(non_accrual_note("(7) Non-accruing debt investment.", PERIOD))
 
     def test_ignores_another_date(self):
-        self.assertIsNone(non_accrual_note(
-            "Loan was on non-accrual status as of December 31, 2025.", PERIOD))
-        self.assertIsNotNone(non_accrual_note(
-            "Loan was on non-accrual status as of September 30, 2026.", PERIOD))
+        self.assertIsNone(
+            non_accrual_note("Loan was on non-accrual status as of December 31, 2025.", PERIOD)
+        )
+        self.assertIsNotNone(
+            non_accrual_note("Loan was on non-accrual status as of September 30, 2026.", PERIOD)
+        )
 
     def test_ignores_denials_exclusions_and_policy(self):
         for text in (
@@ -35,18 +37,26 @@ class PositionsTest(unittest.TestCase):
     def test_maps_current_values_to_their_label(self):
         note = "Non-accrual investment."
         columns = ("adsh", "ddate", "segments", "footnote")
-        rows = [("a", "20260930", "InvestmentIdentifierAxis(us-gaap/2026)=Acme | Loan();", note),
-                ("a", "20251231", "InvestmentIdentifierAxis(us-gaap/2026)=Old | Loan();", note),
-                ("a", "20260930",
-                 "InvestmentIdentifierAxis(us-gaap/2026)=Beta Loan;RangeAxis(x)=Minimum;", note)]
+        rows = [
+            ("a", "20260930", "InvestmentIdentifierAxis(us-gaap/2026)=Acme | Loan();", note),
+            ("a", "20251231", "InvestmentIdentifierAxis(us-gaap/2026)=Old | Loan();", note),
+            (
+                "a",
+                "20260930",
+                "InvestmentIdentifierAxis(us-gaap/2026)=Beta Loan;RangeAxis(x)=Minimum;",
+                note,
+            ),
+        ]
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "set.zip"
             with zipfile.ZipFile(path, "w") as archive:
                 archive.writestr("datasets/sub.tsv", "adsh\tperiod\na\t20260930\n")
-                archive.writestr("datasets/num.tsv",
-                                 "\n".join("\t".join(r) for r in [columns, *rows]) + "\n")
-            self.assertEqual(non_accrual_positions(path),
-                             {("a", "Acme | Loan"): note, ("a", "Beta Loan"): note})
+                archive.writestr(
+                    "datasets/num.tsv", "\n".join("\t".join(r) for r in [columns, *rows]) + "\n"
+                )
+            self.assertEqual(
+                non_accrual_positions(path), {("a", "Acme | Loan"): note, ("a", "Beta Loan"): note}
+            )
 
 
 if __name__ == "__main__":
