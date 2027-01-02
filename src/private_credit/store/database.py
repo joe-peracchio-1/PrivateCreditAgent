@@ -10,7 +10,7 @@ time and is never edited by hand. See docs/database_design.md.
 
 import subprocess
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, datetime
 from functools import cached_property
 from pathlib import Path
@@ -41,7 +41,7 @@ from private_credit.store.portfolio import MAX_ROWS, Portfolio
 
 PATH = Path("data/private_credit.duckdb")
 
-QUARTERS = 8  # how far back to keep
+SHOWN = 8  # quarters of history the lookups give; the database keeps all of them
 
 # `source` is the calendar quarter, such as 2026Q3. Funds' own period ends differ,
 # so a date would split one quarter into several.
@@ -298,11 +298,14 @@ def quarter_of(day: date) -> str:
     return f"{day.year}Q{(day.month - 1) // 3 + 1}"
 
 
-def by_quarter(portfolios: list[Portfolio], keep: int = QUARTERS) -> list[tuple[str, Portfolio]]:
+def by_quarter(portfolios: list[Portfolio]) -> list[tuple[str, Portfolio]]:
     """Regroup several data sets into calendar quarters, oldest first.
 
     A fund has one filing per quarter: the latest filed, so an amendment replaces
     the original, unless it restates only a small part of the positions.
+
+    Data sets carry a few late reports for long-past periods. Quarters before
+    the first with a tenth as many filings as the fullest are left out.
     """
     filings, totals = defaultdict(list), {}
     for portfolio in portfolios:
@@ -314,12 +317,15 @@ def by_quarter(portfolios: list[Portfolio], keep: int = QUARTERS) -> list[tuple[
     versions = defaultdict(list)
     for rows in filings.values():
         versions[quarter_of(rows[0].period), rows[0].cik].append(rows)
-    quarters = defaultdict(list)
+    quarters, filers = defaultdict(list), Counter()
     for (quarter, _), found in versions.items():
+        filers[quarter] += 1
         most = max(map(len, found))
         full = [rows for rows in found if len(rows) >= most / 2]
         quarters[quarter] += max(full, key=lambda rows: (rows[0].filed, rows[0].accession))
-    return [(quarter, Portfolio(quarters[quarter], totals)) for quarter in sorted(quarters)[-keep:]]
+    found = sorted(quarters)
+    first = next((q for q in found if filers[q] >= max(filers.values()) / 10), None)
+    return [(q, Portfolio(quarters[q], totals)) for q in found if q >= first]
 
 
 def _records(connection, query: str, *values) -> list[dict]:
@@ -394,6 +400,13 @@ class Stored(Portfolio):
                 found.setdefault(stake_ids[p["position_id"]], []).append(h)
         return found
 
+    @cached_property
+    def _shown(self) -> list[str]:
+        """The quarters the lookups look back over, oldest first."""
+        with duckdb.connect(str(self.path), read_only=True) as connection:
+            [build_row] = _records(connection, "select sources from builds")
+        return [q for q in build_row["sources"].split() if q <= self.source][-SHOWN:]
+
     def find_company(self, query: str) -> dict:
         """As Portfolio's, plus companies that were only held in earlier quarters."""
         found = super().find_company(query)
@@ -404,12 +417,13 @@ class Stored(Portfolio):
                 # The spelling from the last quarter listed: the commonest there,
                 # and the first alphabetically if two are as common.
                 "select company_key, company_name as name, source as last_listed "
-                "from positions where source < ? and company_key is not null "
+                "from positions where source < ? and source >= ? and company_key is not null "
                 "group by company_key, company_name, source "
                 "qualify row_number() over (partition by company_key "
                 "order by source desc, count(*) desc, company_name) = 1 "
                 "order by company_key",
                 self.source,
+                self._shown[0],
             )
         gone = [
             r
@@ -423,37 +437,40 @@ class Stored(Portfolio):
         return found
 
     def loan_history(self, cik: str, company_key: str) -> dict:
-        """One fund's term loans to one company in every quarter held."""
+        """One fund's term loans to one company in the latest quarters, up to SHOWN."""
+        quarters, first = self._shown, self._shown[0]
         with duckdb.connect(str(self.path), read_only=True) as connection:
-            [build_row] = _records(connection, "select sources from builds")
-            quarters = [q for q in build_row["sources"].split() if q <= self.source]
             filings = {
                 f["source"]: f
                 for f in _records(
                     connection,
-                    "select * from filings where cik = ? and source <= ?",
+                    "select * from filings where cik = ? and source <= ? and source >= ?",
                     cik,
                     self.source,
+                    first,
                 )
             }
             positions = _records(
                 connection,
                 """
                 select p.* from positions p join filings f using (source, accession)
-                where f.cik = ? and p.company_key = ? and p.source <= ?
+                where f.cik = ? and p.company_key = ? and p.source <= ? and p.source >= ?
                 order by p.position_id""",
                 cik,
                 company_key,
                 self.source,
+                first,
             )
             stakes = _records(
                 connection,
                 """
-                select * from stakes where cik = ? and company_key = ? and source <= ?
+                select * from stakes
+                where cik = ? and company_key = ? and source <= ? and source >= ?
                 order by stake_id""",
                 cik,
                 company_key,
                 self.source,
+                first,
             )
             changes = _records(
                 connection,

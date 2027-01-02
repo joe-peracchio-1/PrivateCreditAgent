@@ -71,9 +71,11 @@ Most flagged loans do not go bad: about 9 in 10 are still accruing two quarters 
 
 The cutoffs were chosen on 2025 and 2026. With the rules and cutoffs unchanged,
 the eight quarters from 2023Q1 to 2024Q4 were then screened: 129,176
-loan-quarters, 9,428 of them flagged. This needs a database holding 16 quarters
-(2022Q4 to 2026Q3), which the command above does not build: the project keeps
-eight. The 2025-2026 figures from that database match the ones above.
+loan-quarters, 9,428 of them flagged. It needs the data sets from 2023 on, which
+give 16 quarters (2022Q4 to 2026Q3). The command above then prints the two
+periods separately. The 2025-2026 figures from that database match the ones
+above. The price-only and earlier-non-accrual figures below were worked outside
+the module.
 
 **The flags held up.** Borrower goes on non-accrual within 2 quarters, against
 loans at the same mark:

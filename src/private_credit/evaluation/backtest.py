@@ -2,6 +2,9 @@
 
     uv run python -m private_credit.evaluation.backtest
 
+The quarters the cutoffs were chosen on are reported apart from the earlier ones,
+which were held back.
+
 Each quarter with one before it is screened with the review's own rules, using
 nothing later. Every loan, flagged or not, is then followed forward. Flagged loans
 are already marked lower, and a low mark predicts trouble by itself, so the two
@@ -33,6 +36,7 @@ BANDS = (80.0, 90.0, 95.0, 98.0, 100.0)
 FINE_BANDS = (50, 60, 70, 75, 80, 85, 87.5, 90, 92.5, 94, 95, 96, 97, 97.5, 98, 98.5, 99, 99.5, 100)
 CHEAP = 90.0  # the plain rule the flags are measured against: a mark below this
 RESAMPLES = 500
+TUNED_FROM = "2025"  # the cutoffs were chosen on signals from this year on
 
 # Which loans of those screened each row of the report is about.
 SIGNALS: dict[str, pl.Expr] = {
@@ -309,18 +313,32 @@ def report(frame: pl.DataFrame) -> str:
         )
 
     # Does it hold in both years, or does one bad quarter carry it?
-    periods = {"signals in 2025": "2025", "signals in 2026": "2026"}
+    years = sorted({quarter[:4] for quarter in frame["quarter"]})
     parts.append(
         table(
             "By year: borrower on non-accrual within 2 quarters",
             [
                 line(
-                    label,
+                    f"signals in {year}",
                     accruing.filter(pl.col("quarter").str.starts_with(year)),
                     SIGNALS["any flag but price"],
                     "non_accrual_2",
                 )
-                for label, year in periods.items()
+                for year in years
+            ],
+        )
+    )
+    parts.append(
+        table(
+            "By quarter: borrower on non-accrual within 2 quarters, any flag but price",
+            [
+                line(
+                    quarter,
+                    accruing.filter(pl.col("quarter") == quarter),
+                    SIGNALS["any flag but price"],
+                    "non_accrual_2",
+                )
+                for quarter in sorted(set(frame["quarter"]))
             ],
         )
     )
@@ -372,6 +390,7 @@ def report(frame: pl.DataFrame) -> str:
         ),
         ("Narrower price bands", accruing, FINE_BANDS),
         ("Only filings that add up", accruing.filter("reconciles"), BANDS),
+        ("Only filings that do not", accruing.filter(~pl.col("reconciles")), BANDS),
         ("Only loans other managers hold", accruing.filter(pl.col("gap").is_not_null()), BANDS),
     ):
         parts.append(
@@ -384,7 +403,16 @@ def report(frame: pl.DataFrame) -> str:
 
 
 def main() -> None:
-    print(report(observations()))
+    frame = observations()
+    tuned = pl.col("quarter") >= TUNED_FROM
+    for title, part in (
+        (f"Signals from {TUNED_FROM}, which the cutoffs were chosen on", frame.filter(tuned)),
+        (f"Signals before {TUNED_FROM}, held back", frame.filter(~tuned)),
+    ):
+        if part.height:
+            flagged = part["flagged"].sum()
+            print(f"\n## {title}: {part.height:,} loan-quarters, {flagged:,} flagged")
+            print(report(part))
 
 
 if __name__ == "__main__":

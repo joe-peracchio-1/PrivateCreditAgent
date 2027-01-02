@@ -57,7 +57,8 @@ are shares in a pool of loans, not a loan.
 ## Database
 
 The tools read one local database, built from the data sets and the filing
-details, and holds the last eight quarters. It is not committed. Rebuild it after
+details, and holds every quarter they cover; lookups show the latest eight. Stray
+late reports for quarters before the coverage starts are left out. It is not committed. Rebuild it after
 changing a loading or matching rule. Non-accrual footnotes come from the data
 set and from the filing pages, because data sets before mid-2026 carry very few. Give it every data set: quarterly ones for
 2025 and earlier, monthly ones since, all from SEC's BDC data sets page.
