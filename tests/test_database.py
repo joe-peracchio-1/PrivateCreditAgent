@@ -75,6 +75,41 @@ class DatabaseTest(unittest.TestCase):
             found = current.find_company("gone")
             self.assertEqual(found["only_in_earlier_quarters"][0]["last_listed"], "2026Q2")
 
+    def test_lookups_go_back_eight_quarters_of_all_those_kept(self):
+        def quarter(period, name):
+            label = f"{name}, LLC, First Lien Term Loan"
+            holding = Holding(
+                "1", "Fund", f"a{period}", "10-Q", period, period, label,
+                99.0, 100.0, 100.0, 0.05, None, None, "2029-06-30", "url",
+            )  # fmt: skip
+            return Portfolio([holding], {})
+
+        ends = [date(y, m, 28) for y in (2024, 2025, 2026) for m in (3, 6, 9, 12)][:10]
+        quarters = by_quarter([quarter(d, "Old" if d == ends[0] else "Kept") for d in ends])
+        self.assertEqual(len(quarters), 10)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "test.duckdb"
+            build(path, quarters)
+            current, _ = open_quarters(path)
+            [loan] = current.loan_history("1", "kept")["loans"]
+            self.assertEqual(
+                [q["quarter"] for q in loan["quarters"]], [q for q, _ in quarters[-8:]]
+            )
+            # Held only before the quarters shown.
+            self.assertNotIn("only_in_earlier_quarters", current.find_company("old"))
+
+    def test_stray_reports_for_long_past_quarters_are_left_out(self):
+        def filing(fund, period):
+            return Holding(
+                str(fund), "Fund", f"{fund}-{period}", "10-Q", period, period, "Acme, LLC",
+                99.0, 100.0, 100.0, 0.05, None, None, None, "url",
+            )  # fmt: skip
+
+        stray = [filing(0, date(2022, 9, 30))]
+        full = [filing(n, date(2026, 9, 30)) for n in range(11)]
+        found = by_quarter([Portfolio(stray + full, {})])
+        self.assertEqual([q for q, _ in found], ["2026Q3"])
+
     def test_a_company_no_longer_held_is_spelled_as_it_was_last_listed(self):
         def quarter(period, *names):
             holdings = [

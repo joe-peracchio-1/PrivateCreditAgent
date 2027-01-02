@@ -8,8 +8,8 @@ Each quarter they report every loan and what they think it is worth. A loan's
 funds often hold the same one, so their marks can be compared.
 
 This project reads those reports from the SEC, matches loans across lenders and
-quarters, flags warning signs, and lets you ask Claude about them. It holds eight
-quarters of filings from 191 funds. The output is a list of things to check, not
+quarters, flags warning signs, and lets you ask Claude about them. It holds
+quarterly filings from 202 funds, late 2022 to September 2026. The output is a list of things to check, not
 a verdict on a loan and not investment advice.
 
 ![The review app: one flagged loan, with this fund's mark over eight quarters beside other lenders'](docs/review_app.jpg)
@@ -110,7 +110,8 @@ in mind:
 - **Late 2022 is thin.** It has only 31 filings, so it serves only as the starting
   point for early 2023.
 
-The app and the setup below still use the latest eight quarters.
+The app and the agent show the latest eight quarters. The backtest uses all of
+them.
 
 ## How it works
 
@@ -119,7 +120,7 @@ flowchart LR
     A[SEC BDC data sets] --> C[Load and clean]
     B[Filing pages] --> C
     C --> D[Match borrowers and loans]
-    D --> E[(DuckDB, 8 quarters)]
+    D --> E[(DuckDB, every quarter)]
     E --> F[Flags, by rules]
     E --> G[Claude agent with lookup tools]
     F --> H[Review app]
@@ -133,7 +134,7 @@ and explains flags, from figures it looks up in the database.
 ## Setup
 
 You need Python 3.13+ and [uv](https://docs.astral.sh/uv/). The data is not in
-the repository, and takes about 1.2 GB once built.
+the repository, and takes about 1.8 GB once built.
 
 1. Install:
 
@@ -143,8 +144,8 @@ the repository, and takes about 1.2 GB once built.
 
 2. From the SEC's
    [BDC data sets](https://www.sec.gov/data-research/sec-markets-data/bdc-data-sets)
-   page, put the ZIPs into `data/raw/`: the quarterly files for 2025 and the
-   monthly files since.
+   page, put the ZIPs into `data/raw/`: the quarterly files from 2023 to 2025 and
+   the monthly files since. For the app alone, 2025 onward is enough.
 
 3. Copy `.env.example` to `.env` and set `EDGAR_CONTACT_EMAIL`. The SEC asks
    automated clients for a contact, and it is sent only to www.sec.gov.

@@ -136,7 +136,7 @@ baseline. Afterwards the same file builds a small database.
 ## Agreed
 
 - Amendments are linked only when there is exactly one candidate.
-- Older quarters go back two years for now.
+- The database keeps every quarter the data sets cover; lookups show eight.
 - Industry is wanted, so that trends can be separated from company trouble.
 
 ## Future work
