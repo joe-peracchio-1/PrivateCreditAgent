@@ -30,24 +30,27 @@ The flags picked 7.6% of borrowers. Those included **56% of the borrowers that
 went on non-accrual within two quarters**. Of the borrowers picked, 11% did.
 
 A low mark predicts trouble by itself, so the other signals are compared with
-loans at the same starting mark:
+loans at the same starting mark. The cutoffs were chosen on 2025 and 2026, so I
+then ran the same rules, unchanged, on 2023 and 2024:
 
-| Signal | Went on non-accrual | Others at the same mark | Ratio |
-|---|---|---|---|
-| Any flag other than a low mark | 8.6% | 6.1% | 1.4x |
-| Mark fell | 9.3% | 6.7% | 1.4x |
-| Marked above other managers | 8.7% | 2.9% | 3.0x |
+| Signal: went on non-accrual, against others at the same mark | 2023 to 2024 | 2025 to 2026 |
+|---|---|---|
+| Any flag other than a low mark | 2.5x | 1.4x |
+| Mark fell | 2.7x | 1.4x |
+| Marked above other managers | 1.8x | 3.0x |
 
-Disagreement between lenders says the most:
+**The flags held up on years they were not built on.** On those years they picked
+6.9% of borrowers, including 55% of the ones that went on non-accrual.
 
-- **A fund marking above the others tends to be late.** Two quarters on, it had
-  cut its mark by 5.4 points on average.
-- **A fund marking below them tends to be early.** The others came down 4.8 points
-  while its mark barely moved.
+- **Treat the lift as modest.** In filings that add up to their own totals, any
+  flag is 1.4x in 2023 to 2024, not 2.5x.
+- **A fund marking below the others tends to be early**, in both periods.
+- **A fund marking above the others was a weaker signal the second time.** The
+  1.8x could be chance, though those marks were still about twice as likely to be
+  cut.
 
-Read these with care. The history is short, the signals were weaker for the one
-2026 quarter that could be tested, and the cutoffs were chosen after looking at
-the data.
+Most flagged loans do not go bad, and non-accrual status has not been checked by
+hand.
 
 ## One loan, five lenders
 
@@ -79,6 +82,35 @@ quarters.
 
 The flag sample was checked before the two newest rules (under 80, and 3 points
 above). The agent has not yet been graded on real funds.
+
+## How far back can the data go?
+
+The SEC's data sets start in late 2022. I loaded all but the first to see whether
+2023 and 2024 are good enough to test the flags on:
+
+| Quarters | Jan 2023 to Mar 2024 | Apr 2024 to Mar 2025 | Apr 2025 to Sep 2026 |
+|---|---|---|---|
+| Filings in a quarter | 98 to 135 | 140 to 150 | 162 to 173 |
+| Filings that add up to their own total | 44% to 52% | 35% to 39% | 61% to 67% |
+| Loans followed into the next quarter | 85% to 89% | 79% to 85% | 80% to 88% |
+| Loans with another manager's mark | 24% to 30% | 32% to 36% | 35% to 42% |
+| Loans on non-accrual | 1.2% to 1.5% | 1.6% to 1.8% | 2.0% to 2.6% |
+
+They were usable, and served as the fresh test reported above. Read it with these
+in mind:
+
+- **Totals that don't add up are mostly extra subtotal lines.** From mid-2023 to
+  March 2025, in the typical filing over by more than 10%, the lines with an
+  amount owed still matched the fund's total. A few filings are far off for other
+  reasons.
+- **Fewer loans can be compared.** The signals that set one lender against others
+  have less to work with in 2023.
+- **Non-accrual may be undercounted in 2023.** The lower share could be real or
+  status footnotes the code misses. I have not checked it by hand.
+- **Late 2022 is thin.** It has only 31 filings, so it serves only as the starting
+  point for early 2023.
+
+The app and the setup below still use the latest eight quarters.
 
 ## How it works
 

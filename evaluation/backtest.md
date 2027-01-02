@@ -16,7 +16,10 @@ borrowers, since many funds hold the same one.
 
 ## Answer
 
-**Yes, modestly. Disagreement between lenders says the most.**
+**Yes, modestly.** On 2025-2026, disagreement between lenders said the most. The
+later test on [2023 and 2024](#tested-again-on-2023-and-2024) confirms the flags,
+but not that ranking: a falling mark did better there, and marking above others
+did worse. The figures from here to that section are 2025-2026.
 
 Borrower goes on non-accrual within 2 quarters, against loans at the same mark
 by the fund itself:
@@ -64,10 +67,52 @@ still marked 90 or more.
 
 Most flagged loans do not go bad: about 9 in 10 are still accruing two quarters on.
 
+## Tested again on 2023 and 2024
+
+The cutoffs were chosen on 2025 and 2026. With the rules and cutoffs unchanged,
+the eight quarters from 2023Q1 to 2024Q4 were then screened: 129,176
+loan-quarters, 9,428 of them flagged. This needs a database holding 16 quarters
+(2022Q4 to 2026Q3), which the command above does not build: the project keeps
+eight. The 2025-2026 figures from that database match the ones above.
+
+**The flags held up.** Borrower goes on non-accrual within 2 quarters, against
+loans at the same mark:
+
+| Signal | 2023-2024 happened | Expected | Ratio | 2025-2026 ratio |
+|---|---|---|---|---|
+| any flag but price | 8.7% | 3.5% | 2.5x | 1.4x |
+| mark fell more than 3 points | 11.7% | 4.4% | 2.7x | 1.4x |
+| marked above other managers | 2.9% | 1.6% | 1.8x (could be chance) | 3.0x |
+| marked below other managers | 5.8% | 6.7% | 0.9x (could be chance) | 0.8x (could be chance) |
+
+**Take the lower figure for the size of the effect.** In filings that add up, any
+flag is 1.4x in 2023-2024 (1.3x in 2025-2026). In filings that do not, it is 3.6x
+(1.6x). Why they differ so much in the older years is not known.
+
+- **Any flag** beat loans at the same mark in 7 of 8 quarters. 2023Q2 showed
+  nothing.
+- **A falling mark** now also counts among loans still marked 90 or more (3.4%
+  against 1.1%, 3.0x). In 2025-2026 it did not.
+- **Marked above others** is weaker than it looked. It still predicts the mark
+  being cut by 5 points or more within 2 quarters (13.1% against 6.2%, 2.1x), but
+  the fund moved only 1.8 points on average, against 5.4 before.
+- **Marked below others** is early again: against loans at the price the others
+  put on it, non-accrual is 2.5 times as often and the others cutting 5 points
+  or more is also 2.5 times.
+- **Marked under 80.** Loans flagged for price alone went on non-accrual 9.2% of
+  the time, against 0.5% for unflagged loans (2025-2026: 15.5% against 0.7%).
+- **Against a plain "under 90" rule**, any flag now does about as well: both
+  picked about 7% of borrowers, 9.3% of which went bad, and caught 55% and 57%.
+- **Dropping borrowers already on non-accrual in an earlier quarter**, in case a
+  footnote was missed and read later, leaves any flag at 2.5x.
+
+Non-accrual in these years has not been checked by hand, and other lenders' marks
+are available for fewer loans than later.
+
 ## What weakens this
 
-- **The history is short.** Two-quarter results rest on five signal quarters,
-  four-quarter results on three.
+- **The history is short.** On 2025-2026, two-quarter results rest on five signal
+  quarters, four-quarter results on three. 2023-2024 adds eight.
 - **It is not steady.** Any flag was 1.6x for 2025 signals and 1.1x for 2026Q1,
   the only 2026 quarter with two later ones. 2025Q1 was 0.8x at one quarter.
 - **Loans drop out.** About a quarter are no longer listed on the same terms two
@@ -90,8 +135,9 @@ The first run flagged a mark more than 5 points either side of other managers.
 - **A fall still flags at 3 points.** From 1 to 10 points the ratio barely moves.
 - **"Third out" tranches are ranked apart**, not as ordinary first lien.
 
-The 3 point cutoff was first noticed on all the data. The two years agree, but no
-quarter was held back unseen.
+The 3 point cutoff was first noticed on all the 2025-2026 data. 2023-2024, held
+back at the time, does not contradict it: above others by more than 2, 3 or 5
+points gave 1.8x, 1.8x and 2.0x.
 
 ## The price rule: marked under 80
 
